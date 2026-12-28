@@ -787,6 +787,8 @@
     /* A channel's name and logo: the provider's (tidied or not), or yours */
     function dress(x, tidyNames, myNames, myLogos) {
         if (x.cname === undefined) x.cname = x.name;               // cname: the clean name, for the guide (never yours)
+        // (3.8.4, report #485) a channel the provider gives without a name: "Channel 12" (two of them stopped every list of channels)
+        if (!x.cname || !/\S/.test(x.cname)) { x.cname = T("Channel") + " " + x.num; x.raw = ""; x.key = ":" + x.id; }
         x.name = tidyNames ? x.cname : (x.raw || x.cname);
         // your name for it (Edit on Your Phone, or its menu): shown everywhere, the provider's kept in orig
         if (myNames[x.id]) { x.orig = x.name; x.name = myNames[x.id]; } else if (x.orig) delete x.orig;
@@ -847,7 +849,7 @@
                 part.cats.forEach(function (ct) {
                     /* A media server's libraries are yours: their own group, named after the server, and their names as
                        they are. Hiding a country or Other Categories of an IPTV playlist left a Jellyfin tab empty (#21). */
-                    if (media) { ct.media = src.id; ct.name = src.type === "debrid" ? (list.length - list.filter(notDebrid).length > 1 ? src.name : T("My Cloud")) : src.type === "folder" ? src.name : ct.raw || ct.name; ct.tag = ""; ct.lang = ""; ct.adult = false; ct.group = "srv:" + src.id; }
+                    if (media && k !== "live") { ct.media = src.id; ct.name = src.type === "debrid" ? (list.length - list.filter(notDebrid).length > 1 ? src.name : T("My Cloud")) : src.type === "folder" ? src.name : ct.raw || ct.name; ct.tag = ""; ct.lang = ""; ct.adult = false; ct.group = "srv:" + src.id; }
                     else if (ct.raw) { var info = S.category(ct.raw); ct.name = info.name; ct.tag = info.tag; ct.lang = info.lang; ct.adult = info.adult; ct.group = info.group; }
                     ct.ctag = ct.tag;                                  // the country, for the guides, whatever is shown
                     if (!tidyNames && ct.raw && src.type !== "folder") { ct.name = ct.raw; ct.tag = ""; }
@@ -993,6 +995,7 @@
         if (vodKept) { c.movies = prev.movies; c.series = prev.series; }      // a refresh of the channels only (liveOnly)
         delete c.keptVod;
         delete c.newOnly;
+        if (src.type === "stremio") { c.liveAt = failed.live && prev ? prev.liveAt || 1 : Date.now(); if (failed.live && prev && prev.live) c.live = prev.live; }   // (3.8.4) its addons' channels did not come: the ones from before
         ["live", "movies", "series"].forEach(function (k) { if (skipped(now, k)) { c[k] = none(k); if (c.grown) delete c.grown[k]; } });
         ["movies", "series"].forEach(function (k) {
             if (skipped(now, k)) return;
@@ -1080,7 +1083,7 @@
     var PICS = { logo: 1, poster: 1, backdrop: 1 };
     // (2.3) an M3U's tvg-shift ("+1", "-2", "1.5"): the hours its guide is off, -12 to +12; nothing when 0
     function shiftHours(v) { var h = parseFloat(v); return h && h >= -12 && h <= 12 ? h : undefined; }
-    var KEYS = 2;               // (3.8.1, #247) how the channels' keys are made (js/smart.js): saved with another number, they are made again
+    var KEYS = 3;               // (3.8.1, #247; 3: 3.8.4) how the channels' keys are made (js/smart.js): saved with another number, they are made again
     function pack(part, kind, srcId) {
         var list = kind === "live" ? part.chans : part.items, idx = {}, F = FIELDS[kind], cut = srcId.length + 1, dirs = [], dirIdx = {};
         part.cats.forEach(function (c, i) { idx[c.id] = i; });
@@ -1721,6 +1724,7 @@
         function saveHead() {
             var head = { id: id, v: c.v || 1, at: c.at, type: c.type, account: c.account || null, epgUrl: c.epgUrl || "", live: pack(c.live, "live", id), parts: 3, saved: saved };
             if (c.unfinished) head.unfinished = true;
+            if (c.liveAt) head.liveAt = c.liveAt;
             if (c.addonCats) head.addonCats = true;          // (2.2, #106) a Stremio source's catalogs: read back at the next start
             if (c.tail) head.tail = c.tail;                  // (2.4.8) a portal's categories read to their end (js/stalker.js tailPages)
             if (c.dropY) head.dropY = c.dropY;               // (2.4.2) the year a provider gives all its titles (loadXtream sink)
@@ -2007,6 +2011,31 @@
             if (light && TV.epg && TV.epg.reExtra) setTimeout(TV.epg.reExtra, 20000);    // the public guides back, once it has settled
         });
     }
+    /* (3.8.4, #227) The channels and the matches of your addons change with the day: asked again every 30 minutes, once the
+       remote rests, and the lists made again only when they are not the same */
+    var addonLive = 0;
+    function sigLive(l) { return l.chans.map(function (x) { return x.id + "\t" + (x.raw || x.name) + "\t" + x.logo + "\t" + x.cat; }).join("\n"); }
+    setInterval(function () {
+        if (addonLive || !merged || !TV.stremio || document.hidden) return;
+        function due() { return sources().filter(function (s) { var c = cats[s.id]; return s.type === "stremio" && !s.off && forProfile(s) && !skipped(s, "live") && c && Date.now() - (c.liveAt || 0) > 30 * 60000 && TV.stremio.hasLive(s); }); }
+        if (!due().length) return;
+        addonLive = 1;
+        whenQuiet(function () {
+            var changed = false;
+            sequence(due(), function (s) {
+                return TV.stremio.loadLive(s).then(function (l) {
+                    var c = cats[s.id];
+                    if (!c) return;
+                    c.liveAt = Date.now();
+                    if (!l || sigLive(l) === sigLive(c.live)) return;
+                    changed = true; c.live = l;
+                    s.counts = s.counts || {};
+                    updateSource(s.id, { counts: { live: l.chans.length, movies: s.counts.movies || 0, series: s.counts.series || 0 } });
+                    return saveCatalog(c, true);
+                });
+            }).then(function () { addonLive = 0; if (changed) rebuild(); }, function (e) { addonLive = 0; TV.log("addons' channels: " + ((e && e.message) || e)); });
+        });
+    }, 5 * 60000);
     function sequence(items, fn) {
         return items.reduce(function (p, it) { return p.then(function () { return fn(it); }); }, Promise.resolve());
     }
@@ -2120,6 +2149,7 @@
         if (!merged || id === undefined || id === null) return c;
         rec = nameMap()[id];
         if (!rec || !rec.c || (c && bareKey(c.key) === bareKey(rec.c))) return c;
+        if (c && bareKey(c.key).replace(/[^\x00-\u024F]+/g, "") === bareKey(rec.c)) return c;      // (3.8.4) kept before its key had all its letters
         return chanByName(rec) || c;
     }
 
@@ -2728,6 +2758,7 @@
        and the channels' names to find them. What comes back: the same, changed. */
     function editData() {
         var out = { v: 1, kinds: {}, groups: chanGroups(), favs: favIds(), chans: [], names: TV.pref("chanNames") || {}, hidden: Object.keys(chanHiddenIds() || {}) };
+        if (TV.barPage) out.buttons = TV.barPage.data();          // (3.8.4, #223) the player's buttons
         if (!merged) return out;
         var adult = TV.pref("showAdult");
         ["live", "movies", "series"].forEach(function (k) {
@@ -2787,6 +2818,7 @@
         }
         if (Array.isArray(d.favs)) { TV.save("favs", d.favs.map(String).slice(0, 2000)); fire("favs"); }
         if (d.names && typeof d.names === "object") TV.setPref("chanNames", cleanNames(d.names));
+        if (d.buttons && TV.barPage) TV.barPage.take(d.buttons);
         // the channels hidden on the phone (each quality is its own line there): the TV's list follows it
         if (Array.isArray(d.hidden)) {
             var want = {}, h = hiddenChans(), kept = {};

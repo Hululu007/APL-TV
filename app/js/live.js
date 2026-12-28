@@ -73,9 +73,10 @@
 
     /* (3.6.2, #239, asked by Upper2810) The channels as a wall of large pictures instead of one row under the program: Settings >
        Playback > Channels in Live TV. Four across and three down (three across, larger, beside the column of categories), what
-       comes next on the one you are on at the foot. OK plays it full screen; nothing plays by itself while you look (the
-       pictures hide it), and a channel you come back from goes on behind them, dimmed. Not in the phone layout. The page uses
-       "cards" for either: the same names in both (js/ui.js HList and Grid) */
+       comes next on the one you are on at the foot. OK plays it full screen. (3.8.4, #239) The one you stay on plays inside
+       its own picture (wallOpen, below), as a channel you come back from; with Automatic Preview off nothing plays while you
+       look, and that one goes on behind the pictures, dimmed. Not in the phone layout. The page uses "cards" for either: the
+       same names in both (js/ui.js HList and Grid) */
     var rowCards = null, rowBox = null, grid = null, gridBox = null, gridOn = false;
     function gridWanted() { return TV.pref("liveLook") === "grid" && !TV.PORTRAIT; }
     function makeGrid() {
@@ -86,6 +87,7 @@
         var draw = grid.draw, move = grid.move;
         grid.draw = function () {
             draw.call(grid); wantPics();
+            if (wallAt && (wallAt.parentNode !== grid.inner || wallScroll !== grid.scroll)) { wallClose(); wallSoon(420); }
             // Down held through hundreds of channels: the cards left far behind go at once (they went when the remote rested)
             var c = grid.cols, a = (Math.floor(grid.scroll / grid.ch) - 2) * c, b = a + (gridRows() + 4) * c, far = Object.keys(grid.cards);
             if (far.length > 60) far.forEach(function (k) { if (+k < a || +k >= b) { grid.inner.removeChild(grid.cards[k]); delete grid.cards[k]; } });
@@ -103,10 +105,44 @@
             grid.focus(i); TV.sound.tick();
             return true;
         };
-        grid.setActive = function (on) { grid.active = on; var c = grid.cards[grid.index]; if (c) c.classList.toggle("is-focused", on); };
+        grid.setActive = function (on) { var was = grid.active; grid.active = on; var c = grid.cards[grid.index]; if (c) c.classList.toggle("is-focused", on); if (wallAt && was !== on) { wallClose(); wallSoon(340); } };
         grid.refresh = function () { grid.inner.innerHTML = ""; grid.cards = {}; grid.marked = -1; grid.draw(); };
     }
     function gridRows() { return Math.max(1, Math.round(grid.viewH / grid.ch)); }
+    /* (3.8.4, #239, asked by Upper2810) The channel you stay on plays inside its own picture. Every screen plays its video
+       behind the page: the page's background has a hole of the card's shape there (css body.in-wall .bg), and the card shows
+       only its words. wallAt: the card that shows it. Any move, a scroll, another list closes the hole at once: the sound goes
+       on until the next channel comes, its picture is covered */
+    var wallAt = null, wallScroll = 0, wallTimer = null, cameFor = null;          // cameFor: the channel whose picture has come
+    function wallOn() { var s = document.documentElement.style; return gridOn && !TV.PHONE && !!TV.pref("autoPreview") && ("webkitClipPath" in s || "clipPath" in s); }
+    function wallClose() {
+        clearTimeout(wallTimer);
+        if (!wallAt) return;
+        wallAt.classList.remove("is-live"); wallAt = null;
+        var b = TV.$("bg"); b.style.webkitClipPath = b.style.clipPath = "";
+    }
+    function wallSoon(ms) { clearTimeout(wallTimer); if (wallOn()) wallTimer = setTimeout(wallOpen, ms); }
+    // where the picture of a card is on the page, as the player counts
+    function wallRect(c) {
+        var art = c && c.querySelector(".lcard__art"), b = TV.$("bg"), p = b.getBoundingClientRect(), k = b.offsetWidth / (p.width || 1), r = art && art.getBoundingClientRect();
+        return r && r.width ? [Math.round((r.left - p.left) * k), Math.round((r.top - p.top) * k), Math.round(r.width * k), Math.round(r.height * k)] : null;
+    }
+    function wallOpen() {
+        var ch = grid && grid.items[grid.index], c = grid && grid.cards[grid.index], r, b, box, pts, q;
+        if (!visible || !wallOn() || !ch || !c || !playing || playing.id !== ch.id || cameFor !== ch.id || TV.player.state() === "NONE" || TV.osd.isOpen() || TV.multiview.isOpen()) return;
+        r = wallRect(c); box = gridBox.getBoundingClientRect(); q = c.getBoundingClientRect();
+        if (!r || q.top < box.top - 24 || q.bottom > box.bottom + 24) return;          // scrolled out of sight with a mouse or a finger
+        wallClose();
+        TV.player.setRect(r);
+        wallAt = c; wallScroll = grid.scroll;
+        c.classList.add("is-live");
+        b = TV.$("bg"); q = 23; pts = ["0 0", "100% 0", "100% 100%", "0 100%", "0 0"];
+        [[r[0] + r[2] - q, r[1] + q, -90], [r[0] + r[2] - q, r[1] + r[3] - q, 0], [r[0] + q, r[1] + r[3] - q, 90], [r[0] + q, r[1] + q, 180]].forEach(function (o) {
+            for (var a = 0; a <= 90; a += 15) pts.push((o[0] + q * Math.cos((o[2] + a) * Math.PI / 180)).toFixed(1) + "px " + (o[1] + q * Math.sin((o[2] + a) * Math.PI / 180)).toFixed(1) + "px");
+        });
+        pts.push(pts[5], "0 0");
+        b.style.webkitClipPath = b.style.clipPath = "polygon(evenodd, " + pts.join(", ") + ")";
+    }
     /* (3.8.1, #223) The channels one under the other on a TV, a computer or a tablet held sideways: Settings > Playback >
        Channels in Live TV > List. Each on its line, its name whole on two when it is long, what is on and since when; at their
        right the picture of the one you are on, its program and what comes next (css/tv2.css .has-list) */
@@ -121,6 +157,8 @@
         if (on && !grid) makeGrid();
         gridOn = on;
         root.classList.toggle("has-grid", on);
+        if (!on) wallClose();
+        document.body.classList.toggle("in-wall", visible && wallOn());
         if (on) {
             w = col ? 469 : 438; h = col ? 274 : 257; top = col ? 150 : 222;
             rows = Math.max(2, Math.floor((Math.max(1080, root.clientHeight || 0) - top - 73) / h));
@@ -478,12 +516,14 @@
     /* ---------- the picture behind ---------- */
     function schedulePreview(ch) {
         clearTimeout(previewTimer);
+        if (gridOn) wallClose();
         // (2.0) a video in the corner (picture in picture) goes on while you look through the channels: no preview meanwhile
-        if (!ch || !visible || !TV.pref("autoPreview") || (playing && playing.id === ch.id) || (TV.osd.pip && TV.osd.pip.on())) return;
+        if (!ch || !visible || !TV.pref("autoPreview") || (TV.osd.pip && TV.osd.pip.on())) return;
+        if (playing && playing.id === ch.id) { wallSoon(340); return; }
         /* (2.1.3) a phone: nothing plays by itself. A category tapped put the focus on its first channel, and 0.8 s later
            that channel played at the top, its sound too, the page changing under the finger (12/12); a tap plays one */
-        if (TV.PHONE || gridOn) return;
-        previewTimer = setTimeout(function () { if (visible) playChannel(ch, rectNow()); }, 800);
+        if (TV.PHONE) return;
+        previewTimer = setTimeout(function () { if (visible) playChannel(ch, gridOn ? wallRect(grid.cards[grid.index]) || FULL : rectNow()); }, 800);
     }
     function markPlaying() {
         if (root) root.classList.toggle("has-play", !!playing);
@@ -561,6 +601,7 @@
         if (!built) build();
         if (TV.audiofx) TV.audiofx.channel(ch);                       // (2.5) this channel's kept volume, before its sound starts
         if (playing && playing.id !== ch.id && TV.player.state() === "PLAYING") TV.shots.take(playing);
+        if (!playing || playing.id !== ch.id) cameFor = null;
         playing = ch;
         markPlaying();
         wait.classList.remove("is-hidden");
@@ -635,7 +676,7 @@
             onBuffering: function (b) { if (TV.osd.playing()) TV.osd.buffering(b); else wait.classList.toggle("is-hidden", !b); },
             onPlaying: function () { wait.classList.add("is-hidden"); if (TV.osd.playing()) TV.osd.buffering(false); if (own && !own.said) { own.said = 1; TV.own.started(ch, own); } },
             // the picture moves: no spinner left, in Live TV or full screen
-            onTime: function (ms) { if (own) TV.own.time(ch, own); if (!seen && more.tell) TV.toast(more.tell, true); seen = true; if (!wait.classList.contains("is-hidden")) wait.classList.add("is-hidden"); if (TV.osd.playing()) TV.osd.buffering(false); if (even) hiccupFree(ch); if (more.onTime) more.onTime(ms); },
+            onTime: function (ms) { if (own) TV.own.time(ch, own); if (!seen && more.tell) TV.toast(more.tell, true); if (!seen) { cameFor = ch.id; wallSoon(0); } seen = true; if (!wait.classList.contains("is-hidden")) wait.classList.add("is-hidden"); if (TV.osd.playing()) TV.osd.buffering(false); if (even) hiccupFree(ch); if (more.onTime) more.onTime(ms); },
             onReconnect: function (n) {
                 if (more.over && more.over()) return;                      // (3.8.2, #248) the end of what a pause kept
                 if (even && seen && hiccup(ch, "reconnect", rect)) return;
@@ -698,6 +739,7 @@
             if (playing && !TV.osd.playing()) { TV.player.stop(); playing = null; markPlaying(); }
             return;
         }
+        wallClose();
         // the same channel opened again after it was stopped (from Home, the Guide…): it starts again
         // (2.4.7) automatic timeshift: the player opens it itself, once full screen (js/osd.js tsAuto)
         var kept = TV.osd.tsAutoCan && TV.osd.tsAutoCan(ch);
@@ -722,6 +764,7 @@
             // (2.4.9, #177) or the channel stops with the player, picture and sound, if you asked so (Keep Playing in the Channel List)
             else if (!visible || TV.pref("liveKeep") === false) { TV.player.stop(); playing = null; markPlaying(); }
             else if (boxed()) TV.player.setRect(rectNow());
+            else wallSoon(60);
         }, function onZap(c) { playing = c; });
         if (kept && !TV.osd.tsAuto(ch)) playChannel(ch, FULL);
     }
@@ -1067,7 +1110,8 @@
         hide: function (next) {
             visible = false;
             clearTimeout(previewTimer);
-            document.body.classList.remove("in-live");
+            wallClose();
+            document.body.classList.remove("in-live"); document.body.classList.remove("in-wall");
             // To the TV Guide: the channel goes on behind it, without stopping (js/guide.js takes it over)
             if (next === "guide" && current()) return;
             if (!TV.osd.playing() && !TV.multiview.isOpen()) { TV.player.stop(); playing = null; markPlaying(); }     // (a channel in the corner goes on)

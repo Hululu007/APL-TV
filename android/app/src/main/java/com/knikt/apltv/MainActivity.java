@@ -140,6 +140,14 @@ public class MainActivity extends Activity {
         // (3.0) development builds: each wait for the disk on the main thread is said in Android's log, with its length
         if (BuildConfigDebug.on(this)) android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites().penaltyLog().build());
         Crash.install(this);              // an error no code catches: written down for the next start (js/crash.js)
+        // (3.8.4, #483) the process of before is not gone yet (an update just installed): a black screen until it is
+        if (PageLock.held(this)) {
+            View black = new View(this);
+            black.setBackgroundColor(Color.BLACK);
+            setContentView(black);
+            black.postDelayed(() -> { if (!isFinishing() && !isDestroyed()) recreate(); }, PageLock.EVERY);
+            return;
+        }
         Stuck.watch(this);                // (3.0) a main thread that stops answering: what holds the device, for the report
         /* (2.5) js/downloads.js: a download's state and progress. (3.0) Off the main thread, as what the player reads on the
            disk the first time (its classes, what it learned about this device): the start and the first channel waited
@@ -234,6 +242,7 @@ public class MainActivity extends Activity {
     }
 
     private WebView makePage() {
+        PageLock.taken();
         /* The page takes a keyboard only while an older page types into it (editing, without typeText). Otherwise a
            keyboard stayed linked to the page (a WebView always says it takes text) and, with no field there, kept
            sending Left to put its cursor back, without end, a stream the page took for the remote (#40, seen with

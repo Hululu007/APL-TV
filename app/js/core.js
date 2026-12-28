@@ -593,6 +593,8 @@
     DEFAULTS.vodCatsPlace = "top";                  // (3.8.2, #223) the same for Movies and Series (js/vod.js)
     DEFAULTS.catsPlace = "top";                     // (3.6, #223) js/catcol.js: the categories of Live TV and the Guide, a row at the top or a column on the left
     DEFAULTS.liveLook = "row";                      // (3.6.2, #239) js/live.js: its channels in one row under the program, or a wall of large pictures ("grid")
+    DEFAULTS.guideGlass = false;                    // (3.8.4, #245) js/guide.js: the channel in full view behind the guide, in clear glass
+    DEFAULTS.clockSize = ""; DEFAULTS.clockTone = "";          // (3.8.4, #223) js/osd.js: the clock over the video
     DEFAULTS.liveKeep = true;                       // (2.4.9, #177) the channel goes on behind the list of channels
     DEFAULTS.tips = true;                           // (3.8.3) js/tips.js: a feature named when you come near it
     DEFAULTS.opinions = "on";                       // (3.0) js/opinions.js: on, "react" (only the reactions) or "off"

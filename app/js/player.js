@@ -808,6 +808,12 @@
             /* A portal's stream is asked for again: its link's token was spent or ran out, and reopening it gave "start
                timeout" five times (#36: a channel or an episode stopped, and only changing channel and back played it) */
             if (/^stalker:/.test(o._via || "")) { TV.log("asking the portal for a new link"); play(o._via, o); return; }
+            // (3.8.4, #227) an addon's channel: its link asked again, another of its links when this one never played
+            if (o.live && TV.stremio && TV.stremio.isLiveUrl(o._via)) {
+                if (Date.now() - (o._triedAt || 0) > 90000) o._tries = 0;
+                o._tries = (o._tries || 0) + 1; o._triedAt = Date.now();
+                if (o._tries <= Math.min(6, Math.max(2, TV.stremio.liveAgain(o._via, !started)))) { TV.log("asking the addon for a link again"); play(o._via, o); return; }
+            }
             if (own) { play(o._via, o); return; }
             if (o._mk) { var mkUrl = o._mk.url; o._mkTried = false; if (viaHelper(mkUrl, o)) return; }      // (2.4.5) its reader made again, where it was
             // (2.4, #134) a link that sends the player on (RAI's relinker): asked again, the stream's token runs out

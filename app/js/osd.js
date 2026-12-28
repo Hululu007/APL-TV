@@ -229,6 +229,9 @@
         }
         if (!stay) return;
         if (stay.parentNode !== root) root.appendChild(stay);
+        // (3.8.4, #223) Settings > Playback > Clock Size, Clock Color
+        t = "osd__stay osd__stay--" + where + (TV.pref("clockSize") ? " is-" + TV.pref("clockSize") : "") + (TV.pref("clockTone") ? " is-" + TV.pref("clockTone") : "");
+        if (stay.className !== t) stay.className = t;
         now = new Date(); t = TV.hhmm(now); step = Math.floor(now.getTime() / 120000) % 4;
         if (stay.textContent !== t) stay.textContent = t;
         t = "translate(" + [0, 6, 6, 0][step] + "px," + [0, 0, 5, 5][step] + "px)";

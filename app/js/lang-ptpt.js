@@ -5,6 +5,18 @@
    Formal address without "você", "a + infinitive", sentence case for labels.
    ============================================================ */
 window.TV_LANG_PTPT = {
+  "Your addons gave no link for this channel.": "Os seus complementos não deram nenhuma ligação para este canal.",
+  "The channels of an addon get their address each time they play: they cannot be recorded.": "Os canais de um complemento recebem o endereço sempre que são reproduzidos: não podem ser gravados.",
+  "The live channels and matches of your addons, in Live TV, Search and Sports.": "Os canais em direto e os jogos dos seus complementos, em TV em direto, Pesquisa e Desporto.",
+  "Drag a button to its place. A tap hides it, or brings it back.": "Arraste um botão para o lugar dele. Um toque oculta-o ou volta a mostrá-lo.",
+  "OK takes a button, the arrows move it, OK puts it down. Under Hidden, it leaves the player.": "OK agarra um botão, as setas movem-no, OK larga-o. Em Ocultos, sai do leitor.",
+  "The bar as the player shows it, each button moved to its place.": "A barra tal como o leitor a mostra, com cada botão no seu lugar.",
+  "Light Gray": "Cinzento-claro",
+  "Medium Gray": "Cinzento médio",
+  "Dark Gray": "Cinzento-escuro",
+  "The guide in clear glass: the channel that plays stays in full view behind it.": "O guia em vidro transparente: o canal que está a dar continua à vista por trás.",
+  "In Live TV, staying on a channel plays it inside its picture. Off: a channel only plays when you press OK.": "Na TV em direto, ficar num canal reproduz o canal dentro da sua imagem. Não: um canal só é reproduzido quando prime OK.",
+    "When the keyboard opens, hold the microphone button of your remote and say what you are looking for.": "Quando o teclado abrir, mantenha premido o botão do microfone do comando e diga o que procura.",
     "Trailers play in APL TV. It closed during one on this screen: turn this off if that happens again.": "Os trailers são apresentados no APL TV. A aplicação fechou durante um deles neste ecrã: desative esta opção se voltar a acontecer.",
     "LG TVs play one video at a time.": "As TVs LG reproduzem apenas um vídeo de cada vez.",
     "The countries, the decades and the actors of all you watched, stamped in a small booklet.": "Os países, as décadas e os atores de tudo o que viu, carimbados num livrinho.",

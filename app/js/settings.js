@@ -222,7 +222,7 @@
         // (2.4, #96, #122) js/external.js: another player of this screen (VLC, MX Player, mpv…), where there is one
         var extRow = TV.external && TV.external.row(redraw);
         if (extRow) rows.push(extRow);
-        rows.push(toggleRow(T("Automatic Preview"), "autoPreview", T("In Live TV, staying on a channel plays it behind the list. Off: a channel only plays when you press OK.")));
+        rows.push(toggleRow(T("Automatic Preview"), "autoPreview", TV.pref("liveLook") === "grid" ? T("In Live TV, staying on a channel plays it inside its picture. Off: a channel only plays when you press OK.") : T("In Live TV, staying on a channel plays it behind the list. Off: a channel only plays when you press OK.")));
         // (2.4.9, #177)
         rows.push(toggleRow(T("Keep Playing in the Channel List"), "liveKeep", T("Back from full screen, the channel goes on behind the list of channels. Off: it stops at once, picture and sound, until you press OK on a channel.")));
         // (iPhone 08/12) a phone: the featured title's trailer at the top of Home (js/home.js), on unless turned off
@@ -337,6 +337,11 @@
         // (2.5.5, #190) js/osd.js tickStay
         rows.push(choiceRow(T("Clock Over the Video"), "videoClock", [["", T("Off")], ["left", T("Top Left")], ["right", T("Top Right")]],
             T("A small dim clock that stays in a corner while a video plays full screen. It moves by a few pixels, so it never marks the screen.")));
+        // (3.8.4, #223)
+        if (TV.pref("videoClock")) {
+            rows.push(choiceRow(T("Clock Size"), "clockSize", [["", T("Normal")], ["s", T("Small")], ["xs", T("Very Small")]], T("How big the clock over the video is.")));
+            rows.push(choiceRow(T("Clock Color"), "clockTone", [["", T("White")], ["light", T("Light Gray")], ["mid", T("Medium Gray")], ["dark", T("Dark Gray")]], T("The darker, the less it catches the eye.")));
+        }
         rows.push(toggleRow(T("Autoplay Next Episode"), "autoNext", T("Off: near the end of an episode, the next one is only offered (with the series' picture, never a spoiler).")));
         // (3.0, #208) js/osd.js autoNext
         if (TV.pref("autoNext")) rows.push({ label: T("Ask If You Are Still Watching"), value: TV.pref("stillAsk") === false ? T("Off") : T("On"), desc: T("After three episodes in a row without a key, the next one waits for your answer. Off: they go on by themselves."),
@@ -565,6 +570,8 @@
         // (3.8.1, #223) the words of its rows alone
         if (TV.pref("tvGuide")) rows.push(choiceRow(T("Text Size in the Guide"), "guideText", [["auto", T("As Everywhere")], ["s", T("Small")], ["m", T("Normal")], ["l", T("Large")], ["xl", T("Extra Large")]],
             T("The channels' names and the programs, whatever the Text Size of APL TV. Small: long names read whole.")));
+        // (3.8.4, #245)
+        if (TV.pref("tvGuide")) rows.push(toggleRow(T("Glass Guide"), "guideGlass", T("The guide in clear glass: the channel that plays stays in full view behind it.")));
         // a phone held upright has no room for the names: its guide shows the logos only (css/tv2.css .is-portrait .grow__txt)
         if (TV.pref("tvGuide") && !TV.PORTRAIT) rows.push(toggleRow(T("Channel Names in the Guide"), "guideNames", T("The channel's name next to its logo in the TV Guide. Off: a larger logo and the number only; a channel without a logo keeps its name.")));
         // (3.6.2, #223) channels named after their match
@@ -1529,9 +1536,12 @@
     }
     // (2.1) a choice among a few: chips under its name on a phone, a menu elsewhere
     /* (3.8.1, #223) the buttons of the player's bar (js/osd.js barList): shown or not, moved, with shortcuts of its menu */
+    var barKit = { root: function () { return root; }, customTop: customTop, setNav: function (n) { nav = n; }, pop: function () { pop(); } };
     function buttonsPage() {
         // (3.8.2) js/osd.js folds
         var rows = [toggleRow(T("Fold the Buttons Away"), "osdFold", TV.TOUCH ? T("The player shows the title and the timeline only. A tap on the small arrow opens the buttons.") : T("The player shows the title and the timeline only. ▼ opens the buttons, ▶ in Live TV."))];
+        // (3.8.4, #223) js/barpage.js
+        rows.push({ label: T("Arrange the Buttons"), icon: "sort", acc: "chevron", desc: T("The bar as the player shows it, each button moved to its place."), run: function () { push(TV.barPage(barKit)); } });
         [["live", T("Live TV")], ["vod", T("Movies and Series")]].forEach(function (m) {
             function change(fn, shift) {
                 var all = JSON.parse(JSON.stringify(TV.pref("osdButtons") || {})), c = all[m[0]] || (all[m[0]] = {});
@@ -1972,6 +1982,9 @@
             rows.push({ label: T("Catalogs in Movies and Series"), value: s.noCatalogs ? T("Off") : T("On"),
                 desc: T("The lists of your addons (Popular, New, Featured, a catalog addon's) in Movies and Series, under Genres. Off: their titles only show in Search."),
                 run: function () { var off = !s.noCatalogs; s.noCatalogs = off; D.updateSource(id, { noCatalogs: off }); loadWithProgress(s, function () { replaceTop(sourcePage(id)); }); } });
+            // (3.8.4, #227) the channels and the matches of its addons, in Live TV and Sports
+            if (TV.stremio.liveJobs(s).length) rows.push({ label: T("Live Channels"), value: s.noLive ? T("Off") : T("On"), desc: T("The live channels and matches of your addons, in Live TV, Search and Sports."),
+                run: function () { var off = !s.noLive; s.noLive = off; D.updateSource(id, { noLive: off }); loadWithProgress(s, function () { replaceTop(sourcePage(id)); }); } });
             // (2.4, #128) Stremio's YouTube addon: its channels and videos (js/ytaddon.js)
             if (TV.ytAddon && TV.ytAddon.addon()) rows.push({ label: T("YouTube Channels"), icon: "tv", acc: "chevron",
                 desc: T("The channels and videos of Stremio's YouTube addon, played in APL TV's YouTube player."), run: function () { TV.ytAddon.open(); } });
@@ -1983,7 +1996,7 @@
             // (2.0) none of it in the iPhone and iPad App Store build (TV.NO_TORRENTS)
             if (!TV.NO_TORRENTS) {
             // (3.0) js/debrid.js: they have their own pages, in Settings > Playlists too
-            rows.push({ label: T("Debrid Service"), value: TV.debrid.names(), icon: "cloud", acc: "chevron",
+            rows.push({ label: T("Debrid Service"), value: TV.debrid.namesText(), icon: "cloud", acc: "chevron",
                 desc: T("TorBox, Real-Debrid, AllDebrid or Premiumize: the torrents of all your addons play as direct links, without Stremio's app."),
                 run: function () { push(TV.debrid.list().length ? TV.debrid.listPage() : TV.debrid.addPage()); } });
             // torrents play only through a Stremio streaming server (Stremio's app on a computer of your network)
@@ -3490,7 +3503,8 @@
         blur: function () { if (nav) nav.blur(); },
         key: function (code) {
             if (!nav) return false;
-            var K = TV.KEY;
+            var K = TV.KEY, pg = pages[pages.length - 1], own = pg && pg.key ? pg.key(code) : undefined;          // (3.8.4) js/barpage.js
+            if (own !== undefined) return own;
             if (code === K.UP && nav.neighbour("up") === -1) return false;
             // (2.0) left and right only between buttons side by side (Trakt's page: Open Trakt's Page | Cancel; How to
             // Add an Addon: Add an Addon | Your Addons): the second one was out of reach of the arrows, a mouse's click too
@@ -3498,8 +3512,8 @@
             nav.key(code);
             return true;
         },
-        ok: function () { if (nav) nav.ok(); },
-        backHandled: function () { if (pages.length > 1) { pop(); return true; } return false; },
+        ok: function () { var pg = pages[pages.length - 1]; if (pg && pg.ok && pg.ok()) return; if (nav) nav.ok(); },
+        backHandled: function () { var pg = pages[pages.length - 1]; if (pg && pg.back && pg.back()) return true; if (pages.length > 1) { pop(); return true; } return false; },
         canBack: function () { return pages.length > 1; },                 // a page of Settings: the Back button shows (js/touch.js)
         // (2.0) its tab touched again while a page of Settings shows: back to Settings' first page, as a phone's tabs do (js/app.js tapTab)
         toTop: function () {

@@ -54,6 +54,9 @@
     var SUP_RE = new RegExp("[" + Object.keys(SUP).join("") + "]+", "g");
     // Letters NFD leaves whole, as people type them on a keyboard without them
     var FOLD = { "ł": "l", "œ": "oe", "æ": "ae", "ø": "o", "ß": "ss", "đ": "d", "ð": "d", "þ": "th", "ı": "i" }, FOLD_RE = /[łœæøßđðþı]/g;
+    // what is not a letter nor a digit, in any alphabet (Arabic's vowel marks and stretching are left out: a name with them is the same one)
+    var NOT_LETTER = /[^a-z0-9\u00C0-\u024F+\u0370-\u052F\u0531-\u060B\u0610-\u063F\u0641-\u064A\u0660-\u0669\u066E-\u06D3\u06D5-\u1FFF\u2C00-\u2DFF\u3040-\uD7A3\uF900-\uFDFB\uFE70-\uFEFC]+/g;
+    function flat(x) { return x.toLowerCase().replace(NOT_LETTER, "").replace(/\+/g, "plus"); }
     function plain(s) { return String(s || "").replace(SUP_RE, function (m) { var o = ""; for (var i = 0; i < m.length; i++) o += SUP[m.charAt(i)] || ""; return " " + o + " "; }); }
     // Regions written before the country ("EU| FR| Sport", "AF| CM| …"): skipped, the country after them counts
     var REGIONS = { SRS: 1, SER: 1, VOD: 1, MOV: 1, EU: 1, EUR: 1, EUROPE: 1, AS: 1, ASIA: 1, AM: 1, AMERICA: 1, LATAM: 1, LATINO: 1, MENA: 1, ME: 1, NA: 1, SA: 1, INT: 1, WORLD: 1, OTT: 1 };
@@ -208,10 +211,12 @@
                 q = /UHD|4K|2160/.test(v) ? "4K" : /FHD|1080/.test(v) ? "FHD" : /HD|720/.test(v) ? "HD" : "SD";
             }
             var base = cleanSpaces(s.replace(QUALITY, " ").replace(/[\[\(]\s*[\]\)]/g, " "));
-            function flat(x) { return x.toLowerCase().replace(/[^a-z0-9À-ɏ+]+/g, "").replace(/\+/g, "plus"); }
-            var key = flat(base.replace(VERSION, " ")) || flat(base) || flat(s);          // (a channel called "HD+" or "4K": its whole name)
+            // (3.8.4) every alphabet's letters: only the Latin ones were kept, so all the Arabic, Russian, Greek, Chinese or Korean names
+            // of a category had the same key, and were the versions of one line. A name of signs alone ("\u2605\u2605\u2605") is its own key
+            var key = flat(base.replace(VERSION, " ")) || flat(base) || flat(s) || String(name || "").replace(/\s+/g, "").toLowerCase();          // (a channel called "HD+" or "4K": its whole name)
             return { name: base || s || name, quality: q, key: (t.lang || "") + ":" + key, tag: t.tag, lang: t.lang };
         },
+        letters: flat,
         qualityRank: function (q) { return { "4K": 4, FHD: 3, HD: 2, SD: 1 }[q] || 0; },
         /* (3.8.1, #247) To sort the versions of a channel: the best quality this screen plays first; of one quality, the plain
            one, then "FHD+ (Exclusive)" or "DOLBY FHD", then the spare copy ("FHD BKP"). The names are read for two of one quality only */
@@ -225,7 +230,7 @@
         rekey: function (c) {
             var s = c.raw || c.name || "";
             VERSION.lastIndex = 0;
-            if (/D\+/i.test(s) || /K\+/i.test(s) || VERSION.test(s)) { var i = this.channel(s); c.key = i.key; if (c.raw) c.name = i.name; }
+            if (/D\+/i.test(s) || /K\+/i.test(s) || /[^\x00-\u024F]/.test(s) || VERSION.test(s)) { var i = this.channel(s); c.key = i.key; if (c.raw) c.name = i.name; }
         },
 
         /* "FR - Avatar (2009) [MULTI] 4K" -> { title: "Avatar", year: 2009 } */

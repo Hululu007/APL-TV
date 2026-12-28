@@ -432,6 +432,7 @@
             layCol();
             sizeGrid();
             document.body.classList.add("in-guide");
+            document.body.classList.toggle("guide-glass", !!TV.pref("guideGlass"));          // (3.8.4, #245)
             // From Live TV: the channel playing there goes on behind the grid, without starting again
             var on = TV.live.current();
             playingId = on ? on.id : null;
