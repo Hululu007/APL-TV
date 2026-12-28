@@ -166,7 +166,7 @@
         if (TV.player.attach) this.h = TV.player.attach(v, url, { live: !o.vod, small: true, start: o.start || 0 }, onErr);
         else v.src = url;
         // (2.3) a movie: where you stopped, once it knows its length
-        if (o.start > 0) v.addEventListener("loadedmetadata", function at() { v.removeEventListener("loadedmetadata", at); try { if (v.currentTime < o.start - 5) v.currentTime = o.start; } catch (e) {} });
+        if (o.start > 0) TV.player.startsAt(v, o.start, url, /\.m3u8|\/hls\//i.test(url) ? "hls" : "file", function () { return self.v === v; }, function () { return !self.loud; });
         var pr = v.play(); if (pr && pr.catch) pr.catch(function (e) { if (e && e.name !== "AbortError") onErr(e.message); });
         // (2.0) LG plays one video at a time: the new one pauses the other without an error (seen on a G5), and the
         // tile stayed black without a word. This tile says so and the channel already there goes on.
@@ -217,6 +217,7 @@
     // whether this tile can give its sound without starting again (Samsung's extra players stay silent)
     Extra.prototype.canSound = function () { return this.kind === "video" || this.kind === "native"; };
     Extra.prototype.sound = function (on) {
+        this.loud = !!on;
         if (this.kind === "video" && this.v) this.v.muted = !on;
         else if (this.kind === "native") { try { B.mvVolume(this.i, !!on); } catch (e) {} }
     };

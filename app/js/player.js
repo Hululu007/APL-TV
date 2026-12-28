@@ -33,9 +33,38 @@
        pause): not loading. LG says "waiting" and nothing more until Play: the spinner stayed, the party was never told
        of the jump, and 40 s later "This video cannot be played (timeout)" stood over a movie ready to play. */
     function pausedReady() {
-        if (!mine() || !userPaused || !video.paused || video.readyState < 2) return;
+        if (!mine() || video._hold || !userPaused || !video.paused || video.readyState < 2) return;
         if (!started) { started = true; goodSince = tickAt = Date.now(); TV.log("ready, paused before its first picture moved"); }
         if (buffering) { buffering = false; emit("onBuffering", false); }
+    }
+    /* (3.8.6, #122, reports 480 and 495) Where a movie starts again, in the page's <video>. Chromium, told to jump in an .mkv
+       (or a .webm) before its first picture has moved, chooses its sound to find the place by, which has no index: it reads
+       the whole file from its beginning up to there. 131 MB for the eleventh minute of a small film: a slow provider's never
+       came ("start timeout", its bytes still arriving), and a cut that reopened it became the end of the movie. Once 0.1 s
+       has played it goes straight there. So: hidden and silent for that moment, then the jump. Others: as before */
+    var HOLD = 0.1;
+    function startsAt(v, sec, url, way, alive, sound, again) {
+        var slowJump = TV.MSE_PLAYER && !IOS_WEB && way === "file" && !/\.(mp4|m4v|mov|mp3|m4a|aac|ts)$/i.test(String(url).split(/[?#]/)[0]);
+        if (slowJump) v._hold = sec;                        // (its position is not told as 0 meanwhile)
+        v.addEventListener("loadedmetadata", function once() {
+            v.removeEventListener("loadedmetadata", once);
+            if (!alive()) return;
+            if (!slowJump) { if (Math.abs(v.currentTime - sec) > 3) { try { v.currentTime = sec; } catch (e) {} } return; }
+            var t0 = Date.now(), op = v.style.opacity, tick;
+            v._hold = v._hold || sec; v.style.opacity = "0"; v.muted = true;
+            tick = setInterval(function () {
+                var on = alive() && v._hold;
+                // paused meanwhile, or not let play by the browser: the jump now, as before
+                if (on && (v.currentTime < HOLD || v.readyState < 3) && !v.paused && !v.error && Date.now() - t0 < 20000) return;
+                clearInterval(tick);
+                v._hold = 0; v.style.opacity = op;
+                if (!on) return;
+                try { if (Math.abs(v.currentTime - on) > 3) v.currentTime = on; } catch (e) {}
+                v.muted = sound();
+                // (cut just before the jump, it reads from the beginning all the same: opened again, once)
+                if (again) setTimeout(function () { if (alive() && v.seeking && !v.paused && !v.error && v.readyState < 2) again(); }, 15000);
+            }, 30);
+        });
     }
     function ensureVideo() {
         if (video) return video;
@@ -46,7 +75,7 @@
         document.body.insertBefore(video, document.body.firstChild.nextSibling);
         video.addEventListener("waiting", function () { if (!mine()) return; buffering = true; emit("onBuffering", true); });
         video.addEventListener("playing", function () {
-            if (!mine()) return;
+            if (!mine() || video._hold) return;
             buffering = false;
             if (!started) { started = true; goodSince = Date.now(); TV.log("picture " + video.videoWidth + "x" + video.videoHeight); startLog(); }
             tickAt = Date.now();
@@ -57,7 +86,7 @@
         video.addEventListener("canplay", pausedReady);
         video.addEventListener("seeked", pausedReady);
         video.addEventListener("timeupdate", function () {
-            if (!mine()) return;
+            if (!mine() || video._hold || (TV.MSE_PLAYER && !started && video.seeking)) return;
             var ms = video.currentTime * 1000;
             /* (2.0) LG says "timeupdate" once more after an error (at 0, nothing moving): not a picture. It hid the
                error's message, and "You're watching" (the pause screen) stood over a movie that never played. */
@@ -427,7 +456,7 @@
     function setMuted(on) {
         muted = !!on;
         if (!canMute()) return false;
-        if (!useAv) { if (video) video.muted = muted; }
+        if (!useAv) { if (video && !video._hold) video.muted = muted; }
         else { try { global.APLAndroid.volume(muted ? 0 : 1); } catch (e) { return false; } }
         return true;
     }
@@ -692,6 +721,7 @@
         }
     }
     // (a server that has played: at the third failure only, one more connection counts on an account for one screen)
+    function hasQuery(url) { return /[?&][\w.~-]+=/.test(url); }
     function bareLive(url, opts) { return !!opts.live && !saysKind(url) && (!playedPlain(url) || (opts._bare = (opts._bare || 0) + 1) > 2); }
     function maybeWhole(why, url) { return !/NOT_SUPPORTED|UNSUPPORTED|CODEC|DECOD|DRM/i.test(why) && !(noWhole[hostOf(url)] > Date.now()); }
     function piecesWhy(why, url, opts, my, go, soft) {
@@ -708,7 +738,8 @@
         var known = TV.vidUaFor(url), own = ownName(known), names = [own, ""].concat(TV.playerNames(), HLS_NAMES).filter(function (n, i, l) { return l.indexOf(n) === i; });
         if (!soft) { clearTimeout(watchdog); emit("onBuffering", true); }          // (soft: the player still tries by itself)
         function back() { var g = opts._piecesGo; opts._piecesGo = null; opts._pieces = true; return g; }
-        setTimeout(function () { if (opts._pieces !== "asking") return; var go = back(); if (cur && cur.token === my && !started && go) go(); }, 12000);
+        setTimeout(function () { if (opts._pieces !== "asking") return; var go = back(); if (cur && cur.token === my && !started && go) go(); }, soft ? 20000 : 12000);
+        var asked = Date.now();
         TV.helper.hlsWhy(url, names).then(function (r) {
             var go = back();
             if (!cur || cur.token !== my || started) return;
@@ -716,13 +747,24 @@
             if (r.ua === null || r.ua === undefined) { if (go) go(); return; }
             if ((r.ua === own || (TV.IOS && !r.ua)) && !r.add) {
                 if (!maybeWhole(why, url) || (r.ua === own && playedPlain(url))) { if (go) go(); return; }                 // the pieces come: it is something else
+                // (3.8.6) looked at while the player was only starting, and nothing is refused under its name: it keeps its time
+                if (soft && r.ua === own && !go && Date.now() - asked < 8000) {
+                    setTimeout(function () { if (cur && cur.token === my && !started && opts._pieces === true) { TV.log("the pieces come to the helper, still no picture here: the whole stream through the helper"); wholeOpen(url, opts); } }, 8000 - (Date.now() - asked));
+                    return;
+                }
                 TV.log("the pieces come to the helper, not to the player: the whole stream through the helper");
                 if (r.ua !== known) TV.keepVidUa(url, r.ua);                         // the name it was just let in under
                 wholeOpen(url, opts);
                 return;
             }
             if (r.ua !== known) TV.keepVidUa(url, r.ua);
-            if (!r.add) { opts._pieces = "named"; open(url, opts, true); return; }
+            if (!r.add) {
+                opts._pieces = "named"; open(url, opts, true);
+                // (3.8.6) an iPhone doesn't say it is refused under that name too: 7 s, not the 25 s of the wait below
+                var named = cur && cur.token;
+                if (TV.IOS) setTimeout(function () { if (cur && cur.token === named && !started && opts._pieces === "named") piecesWhy("no picture yet", url, opts, named, null, true); }, 7000);
+                return;
+            }
             keepAdd(url, 1 | (adaptiveKind(url) === "m3u8" ? 0 : 4));
             addOpen(url, opts, true);
         }, function () { var go = back(); if (cur && cur.token === my && go) go(); });
@@ -1273,15 +1315,27 @@
         }
         var openedAt = Date.now(), slow = false;
         /* (3.8.5, #246) an iPhone says nothing of the pieces it is refused: 25 s before the failure is known. A server that has
-           never played here is looked at after 12 s, while the player goes on; not when its channel is an MPEG-TS stream the
-           helper is reading (/ios/ping says so): that would be a second connection */
-        if (TV.IOS && opts.live && !opts.small && !opts._pieces && !opts._add && !playedPlain(url) && /^https?:/i.test(url) && (adaptiveKind(url) === "m3u8" || !saysKind(url)))
-            setTimeout(function () {
+           never played here is looked at while the player goes on; not when its channel is an MPEG-TS stream the helper is
+           reading (/ios/ping says so): that would be a second connection.
+           (3.8.6, #246: "still no sign of the parameters", the channel was left after 13 s and the look began at 12) As soon as
+           the address is known to be a playlist: the helper read its first bytes to open it (/ios/ping says what it found).
+           At once when the address has parameters, else after 4 s without a picture. A TV: after 8 s */
+        if (opts.live && !opts.small && !opts._pieces && !opts._add && !playedPlain(url) && /^https?:/i.test(url) && (adaptiveKind(url) === "m3u8" || !saysKind(url)) &&
+            (TV.IOS || ((TV.TIZEN || TV.WEBOS) && hasQuery(url)))) {
+            var early = function () {
                 if (!cur || cur.token !== my || started || opts._pieces) return;
-                TV.fetchText("http://127.0.0.1:8775/ios/ping", { timeout: 2000 }).then(function (t) {
-                    if (cur && cur.token === my && !started && !opts._pieces && !(JSON.parse(t) || {}).live) piecesWhy("no picture after 12 s", url, opts, my, null, true);
-                }).then(null, function () {});
-            }, 12000);
+                var past = Date.now() - openedAt;
+                if (!TV.IOS) { piecesWhy("no picture after 8 s", url, opts, my, null, true); return; }
+                TV.fetchText("http://127.0.0.1:8775/ios/ping?u=" + encodeURIComponent(url), { timeout: 2000 }).then(function (t) {
+                    var p = JSON.parse(t) || {}, hls = adaptiveKind(url) === "m3u8" || p.kind === "hls";
+                    if (!cur || cur.token !== my || started || opts._pieces || p.live) return;
+                    // (the helper not there yet at APL TV's start: asked again)
+                    if ((past >= 12000 || (hls && (past >= 4000 || (p.kind === "hls" && hasQuery(url))))) && piecesWhy("no picture yet", url, opts, my, null, true)) return;
+                    if (past < 20000) setTimeout(early, 600);
+                }).then(null, function () { if (past < 12000) setTimeout(early, 1500); });
+            };
+            setTimeout(early, TV.IOS ? 500 : 8000);
+        }
         watchdog = setTimeout(function late() {
             if (cur && cur.token === my && !started) {
                 var good = TV.MSE_PLAYER && !useAv && !opts.live && !opts.quickFail && video && video.readyState >= 1;
@@ -1329,9 +1383,12 @@
             deskUa(url);
             setSource(v, url, opts);
             // Where a movie starts again (if LG's own start time was not already used)
-            if (opts.start && !opts.live) v.addEventListener("loadedmetadata", function once() {
-                v.removeEventListener("loadedmetadata", once);
-                if (v._token === my && Math.abs(v.currentTime - opts.start) > 3) { try { v.currentTime = opts.start; } catch (e) {} }
+            v._hold = 0;
+            if (opts.start && !opts.live) startsAt(v, opts.start, url, deskWay(url, opts), function () { return v._token === my; }, function () { return muted; }, opts._jumped ? null : function () {
+                if (started || !cur || cur.token !== my) return;
+                opts._jumped = true;
+                TV.log("still not where it starts again after 15 s: opened again");
+                open(url, opts, true);
             });
             var pr = v.play(); if (pr && pr.catch) pr.catch(function (e) { if (v._token === my && e && e.name !== "AbortError") TV.log("video play: " + e.message); });
             return;
@@ -1502,7 +1559,7 @@
         var before = lastTime;
         try {
             if (useAv) av.seekTo(Math.floor(sec * 1000), function () { tickAt = movedAt = Date.now(); if (ok) ok(); }, function (e) { TV.log("seek failed " + e); lastTime = before; lostSeek = { to: sec, at: Date.now() }; if (fail) fail(e); });
-            else { video.currentTime = sec; if (video.readyState) movedAt = Date.now(); if (ok) setTimeout(ok, 300); }
+            else { if (video._hold) video._hold = sec || 0.01; else video.currentTime = sec; if (video.readyState) movedAt = Date.now(); if (ok) setTimeout(ok, 300); }
             lastTime = sec * 1000;
             tickAt = Date.now();
         } catch (e) { TV.log("seek: " + e.message); lastTime = before; if (fail) fail(e); }
@@ -2031,6 +2088,6 @@
         snapshot: snapshot, onSnap: gotSnap, onDecoder: onDecoder,
         streamInfo: function () { return useAv && cur ? streamInfo() : null; },
         stats: stats, qualities: qualities, setQuality: setQuality,
-        attach: attach, detach: detach, canMute: canMute, setMuted: setMuted, setLevel: setLevel, muted: function () { return muted; }
+        attach: attach, detach: detach, startsAt: startsAt, canMute: canMute, setMuted: setMuted, setLevel: setLevel, muted: function () { return muted; }
     };
 })(window);
