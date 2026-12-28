@@ -190,7 +190,7 @@
        page's picture, title, logo and text press nothing (only their buttons play it). None: nothing to press (a row's
        title, a gap, the background: pressing what had the focus elsewhere opened the wrong thing, or played the film). */
     var ITEMS = ".card, .pode, .schip, .lcard, .ep, .pcard, .opc, .opf, .btn, .srow, .menu__item, .alert__btn, .gcell, .crow, .lrow, .osd__popitem, .dk__k, " +
-                ".sfav__tile, .sfav__key, .setup__row, .tab, .chip, .pv__btn, .pv__tab, .osd__skip, .osd__nextcard, .mvt, .mvh, " +
+                ".sfav__tile, .sfav__key, .setup__row, .tab, .chip, .pv__btn, .pv__tab, .osd__skip, .osd__nextcard, .mvt, .mvh, .mvc__b, " +
                 ".kb__key, .search__field, .who__p, .who__manage, .rate__b, .pin__k";
     var LEARNED = {}, itemSel = null;
     function items() { if (!itemSel) { var k = Object.keys(LEARNED); itemSel = ITEMS + (k.length ? ", ." + k.join(", .") : ""); } return itemSel; }

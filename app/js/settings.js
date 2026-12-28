@@ -406,7 +406,11 @@
             desc: T("In Movies and Series, the title, details and plot of the poster you are on, at the top of the screen once you go down into the posters."),
             run: function () { TV.setPref("vodInfo", TV.pref("vodInfo") === false); redraw(); } });
         // (2.2.1, #124 #125) the provider's own categories in the row of Movies and Series (js/vod.js)
-        rows.push(choiceRow(T("Categories in Movies and Series"), "vodCatMode", [["apl", T("APL TV's")], ["provider", T("Provider's")], ["both", T("Both")]],
+        // (3.8.2, #223) js/vod.js layCol. The column has your provider's categories in any case
+        if (TV.catCol.can()) rows.push(choiceRow(T("Layout of Movies and Series"), "vodCatsPlace", [["top", T("Row at the Top")], ["left", T("Column on the Left")]],
+            T("Column on the left: every category in sight beside the posters; Left or Back goes to it.")));
+        if (TV.catCol.on("vodCatsPlace")) rows.push(choiceRow(T("Categories in Movies and Series"), "vodCatMode", [["both", T("Both")], ["provider", T("Provider's")]]));
+        else rows.push(choiceRow(T("Categories in Movies and Series"), "vodCatMode", [["apl", T("APL TV's")], ["provider", T("Provider's")], ["both", T("Both")]],
             T("The row at the top of Movies and Series: APL TV's (New, Top 100, genres…), your provider's own categories in their order, or both.")));
         // (2.0) Reduce Motion: no animations nor slides, solid panels instead of glass (slow TVs, or a calmer screen)
         rows.push(toggleRow(T("Reduce Motion"), "reduceMotion", T("No animations nor slides, and solid panels instead of glass. Lighter for a slow TV."), function () { document.body.classList.toggle("reduce", !!TV.pref("reduceMotion")); }));
@@ -813,6 +817,9 @@
     function colList() { var l = TV.pref("collections"); return Array.isArray(l) ? l.filter(function (c) { return c && c.id; }) : []; }
     function homePage() {
         var rows = [], list = TV.homeRows ? TV.homeRows.list() : [], p = homePrefsCopy();
+        // (3.8.2, #223) js/home.js pickFeatured
+        rows.push({ label: T("Big Picture at the Top"), value: TV.pref("bannerOff") ? T("Off") : T("On"), desc: ownDesc(T("Off: Home starts with your rows.")),
+            run: function () { TV.setPref("bannerOff", !TV.pref("bannerOff")); if (TV.homeRows) TV.homeRows.changed(); redraw(); } });
         rows.push({ section: T("Rows on Home") });
         list.forEach(function (r, i) {
             // (2.5, #147) a streaming service's row is off until turned on (shown), the others on until hidden
@@ -843,7 +850,7 @@
         // (2.4.3, #158) the genres and the years you like, for Top Picks for You (js/home.js taste)
         if (TV.meta.enabled() && !TV.SMALL) rows.push({ label: T("Top Picks for You"), acc: "chevron", icon: "star", desc: T("Your favorite genres in order, and from which year: your picks follow them."), run: function () { push(picksPage()); } });
         // (3.1, #196) js/home.js pickFeatured
-        rows.push({ label: T("My List in the Banner"), value: TV.pref("bannerMine") ? T("On") : T("Off"), desc: ownDesc(T("The big titles at the top of Home also show what you keep in My List and have not watched yet.")),
+        if (!TV.pref("bannerOff")) rows.push({ label: T("My List in the Banner"), value: TV.pref("bannerMine") ? T("On") : T("Off"), desc: ownDesc(T("The big titles at the top of Home also show what you keep in My List and have not watched yet.")),
             run: function () { TV.setPref("bannerMine", !TV.pref("bannerMine")); if (TV.homeRows) TV.homeRows.changed(); redraw(); } });
         // (2.4.9, #172) the collections are the whole screen's: a kids profile shows, hides and moves their rows, no more
         if (asKid) {
@@ -1516,7 +1523,8 @@
     // (2.1) a choice among a few: chips under its name on a phone, a menu elsewhere
     /* (3.8.1, #223) the buttons of the player's bar (js/osd.js barList): shown or not, moved, with shortcuts of its menu */
     function buttonsPage() {
-        var rows = [];
+        // (3.8.2) js/osd.js folds
+        var rows = [toggleRow(T("Fold the Buttons Away"), "osdFold", TV.TOUCH ? T("The player shows the title and the timeline only. A tap on the small arrow opens the buttons.") : T("The player shows the title and the timeline only. ▼ opens the buttons, ▶ in Live TV."))];
         [["live", T("Live TV")], ["vod", T("Movies and Series")]].forEach(function (m) {
             function change(fn, shift) {
                 var all = JSON.parse(JSON.stringify(TV.pref("osdButtons") || {})), c = all[m[0]] || (all[m[0]] = {});
@@ -1548,6 +1556,7 @@
     }
     function choiceRow(label, key, list, desc, after) {
         var cur = TV.pref(key), v = list[0][1];
+        if (!list.some(function (o) { return o[0] === cur; })) cur = list[0][0];
         list.forEach(function (o) { if (o[0] === cur) v = o[1]; });
         if (phoneLook()) return { label: label, desc: desc, chips: list.map(function (o) {
             return { label: o[1], on: (cur === undefined || cur === null ? list[0][0] : cur) === o[0], run: function () { TV.setPref(key, o[0]); if (after) after(); redraw(); } }; }) };
@@ -1721,18 +1730,9 @@
         return { title: T("Hidden Themes"), icon: "eyeOff", desc: T("Themes you hide disappear from APL TV."), rows: rows, rebuild: themesPage };
     }
     /* Your own XMLTV guides (#26): an address typed with the remote; OK on one removes it */
-    /* An address as typed: "https://" typed twice or not at all (the field showed nothing while typing) */
-    function guideUrl(t) {
-        t = String(t || "").replace(/\s+/g, "");
-        t = t.replace(/^(?:https?:\/*)+(https?:\/\/)/i, "$1");
-        if (t && !/^https?:\/\//i.test(t)) t = "https://" + t.replace(/^\/+/, "");
-        return t;
-    }
     function guidesPage() {
         var list = TV.pref("myGuides") || [];
-        // guides added before the fix with "https://https://..." are put right
-        var fixed = list.map(guideUrl).filter(function (u, i, a) { return u && a.indexOf(u) === i; });
-        if (fixed.join("\n") !== list.join("\n")) { list = fixed; TV.setPref("myGuides", list); TV.epg.loadAll(true); }
+        if (TV.epg.mendGuides()) { list = TV.pref("myGuides") || []; TV.epg.loadAll(true); }
         var rows = list.map(function (u) {
             return { label: u.split("/")[2] || u, desc: u, run: function () {
                 TV.alert({ title: T("Remove this guide?"), message: u, buttons: [{ label: T("Cancel") }, { label: T("Remove"), run: function () {
@@ -1745,7 +1745,7 @@
         rows.push({ label: T("Add a Guide"), acc: "chevron", icon: "plus", desc: T("The address of an XMLTV guide, .xml or .xml.gz, for example from epgshare01.online."), run: function () {
             // shown in a box while typing (the hidden field alone showed nothing), empty: "https://" is added if missing
             TV.prompt({ title: T("Add a Guide"), placeholder: "https://…", url: true, onDone: function (t) {
-                t = guideUrl(t);
+                t = TV.epg.guideUrl(t);
                 if (!/^https?:\/\/\S+\.\S+/i.test(t)) { TV.toast(T("The address must start with http:// or https://")); return; }
                 var l = (TV.pref("myGuides") || []).slice();
                 if (l.indexOf(t) < 0) l.push(t);
@@ -1771,7 +1771,7 @@
         });
         rows.push({ label: T("Add a Logo Pack"), acc: "chevron", icon: "plus", desc: T("A folder of logos on GitHub, a JSON list, an M3U playlist, an XMLTV guide, or a text file with one address per line."), run: function () {
             TV.prompt({ title: T("Add a Logo Pack"), placeholder: "https://…", url: true, onDone: function (t) {
-                t = guideUrl(t);
+                t = TV.epg.guideUrl(t);
                 if (!/^https?:\/\/\S+\.\S+/i.test(t)) { TV.toast(T("The address must start with http:// or https://")); return; }
                 TV.toast(T("Reading the logos…"));
                 P.add(t).then(function (n) { TV.toast(n ? T("{n} logos added: hold OK on a channel, then Change Logo", { n: n }) : T("No logo found at this address"), true); if (pages[pages.length - 1].rebuild === logoPacksPage) redraw(); },

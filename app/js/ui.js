@@ -43,10 +43,10 @@
             var on = TV.$(bgFlip ? "bgImgB" : "bgImgA");         // the picture on screen: its shade follows
             if (bgUrl && on.classList.contains("is-on")) on.style.backgroundImage = bgPicture(bgUrl);
         }
-        if (TV.worlds && !document.body.classList.contains("in-rows")) TV.worlds.light(url);             // (2.6) the film's light on a theme's hall
+        if (TV.worlds && !document.body.classList.contains("in-rows") && !document.body.classList.contains("no-banner")) TV.worlds.light(url);             // (2.6) the film's light on a theme's hall
         if (url === bgUrl) return;
         // under a theme the rows and the grids are in the lobby: their pictures are not seen. The banner's stays, and is there when you come back up
-        if (!TV.PHONE && TV.worlds && TV.worlds.on() && (dark || document.body.classList.contains("in-rows"))) return;
+        if (!TV.PHONE && TV.worlds && TV.worlds.on() && (dark || document.body.classList.contains("in-rows") || document.body.classList.contains("no-banner"))) return;
         bgUrl = url;
         TV.uncalm(bgTimer);
         bgTimer = TV.calm(function () {

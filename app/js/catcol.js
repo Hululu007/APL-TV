@@ -19,7 +19,7 @@
     var pen = null;
     function wide(t, font) { if (!pen) pen = document.createElement("canvas").getContext("2d"); if (!pen) return 0; pen.font = font; return pen.measureText(t).width; }
     function can() { return !TV.PORTRAIT || !!TV.ROOMY; }
-    function on() { return TV.pref("catsPlace") === "left" && can(); }
+    function on(key) { return TV.pref(key || "catsPlace") === "left" && can(); }          // (3.8.2) "vodCatsPlace": Movies and Series (js/vod.js)
 
     /* host: the view; o: pick(category) shows its channels, leave() goes to them (false: there is none), act(id) opens a
        line that is not a category (Search, the list by country) */

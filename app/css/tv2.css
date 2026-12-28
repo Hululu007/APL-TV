@@ -237,6 +237,17 @@ html:not(.is-phone):not(.is-portrait) .guide__meta { margin-bottom: 8px; }
 .has-list.has-col .lv__hero { left: auto; top: 530px; }
 .has-list.has-col .lv__next { left: auto; height: 176px; }
 .has-col .guide__top { left: 440px; }
+/* (3.8.2, #223) Movies and Series: the category's name above its posters (js/vod.js) */
+.vod__cat { display: none; position: absolute; left: 444px; right: 96px; top: 160px; font-size: 40px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 220ms ease; }
+.has-col .vod__chips { display: none; }
+.has-col .vod__cat { display: block; }
+.has-info .vod__cat { opacity: 0; }
+.has-col .vod__info { left: 444px; }
+.has-col .vod__grid { left: 420px; }
+.has-col .vod__grid > .vod__gridin { left: 24px; }
+.has-col .vod__gridin .card--poster, .has-col .vod__gridin .card--poster .card__art, .has-col .vod__gridin .card--wide, .has-col .vod__gridin .card--wide .card__art { width: var(--gw, 200px); }
+.has-col .vod__gridin .card--poster .card__art, .has-col .vod__gridin .card--wide .card__art { height: var(--gh, 300px); }
+.has-col .vod__gridin > .empty { width: 1380px !important; }
 .has-col .guide__grid { left: 420px; width: 1450px; }
 /* (3.6.2, #223) a foldable open or a tablet held upright: the categories down the left side, from under the page's top to the
    tabs; at their right the video (js/live.js rectNow), what is said of it, then the channels. --colx: where that side starts */
@@ -249,6 +260,10 @@ html:not(.is-phone):not(.is-portrait) .guide__meta { margin-bottom: 8px; }
 .is-roomy .has-col .lv__cards.is-down { left: calc(var(--colx) - 18px); right: calc(var(--pad-r) - 18px); top: calc(384px + var(--lvh)); height: auto; }
 .is-roomy .has-col .lv__cards.is-down .lv__cardin { top: 0; }
 .is-roomy .has-col .lv__empty { left: 18px; width: auto; right: 18px; }
+.is-roomy .has-col .vod__cat { left: var(--colx); right: var(--pad-r); top: 112px; font-size: 34px; }
+.is-roomy .has-col .vod__grid { left: calc(var(--colx) - 18px); top: 164px; }
+.is-roomy .has-col .vod__grid > .vod__gridin { top: 14px; }
+.is-roomy .has-col .vod__gridin > .empty { width: calc(var(--pw) - var(--colx) - var(--pad-r)) !important; }
 .is-roomy .has-col .guide__top { left: var(--colx); width: calc(var(--pw) - var(--colx) - var(--pad-r)); }
 .is-roomy .has-col .guide__grid { left: calc(var(--colx) - 4px); width: calc(var(--pw) - var(--colx) - 16px - var(--safe-right, 0px)); }
 /* the red line of the time: under the hours, and behind the programs' names (it ran through both) */
@@ -2180,6 +2195,7 @@ html[class] .osd--vod .osd__bar::before { display: none; }
 html.w-on .mvui .osd__list { background: var(--lacquer); }
 /* a phone upright (the web version, which can't turn an iPhone): under Back, as wide as the screen (it was past its right edge) */
 html.is-portrait:not(.is-wide) .mvui .osd__list { left: 18px !important; right: 18px; width: auto; top: calc(var(--safe-top, 0px) + 112px); bottom: 10px; }
+html.is-portrait .mvui__hint:not(.is-top) { bottom: calc(var(--safe-bottom, 0px) + 14px); }
 .mvui__hint.is-top { z-index: 3; top: 18px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); padding: 9px 22px; border-radius: 24px; background: rgb(24, 26, 32); color: #fff; white-space: nowrap; }
 /* and its head for a finger or a mouse: the list before, its name, the list after */
 .mvh { flex: none; height: 60px; min-width: 60px; border-radius: 30px; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.1); cursor: pointer; }
@@ -3344,6 +3360,8 @@ html.lite .scal__cur, html.lite .scal__rows, html.lite .scal__pin { transition: 
    back after */
 .gcell.is-tiny { padding: 0; } .gcell.is-tiny > * { display: none; }
 .osd.has-pop .osd__err { visibility: hidden; }
+/* (3.8.2) upright on a phone, a menu is over the movie's title, which showed through it */
+html.is-portrait .osd--vod.has-pop .pv__titles { visibility: hidden; }
 
 /* (2.5, seen on a real phone) The switch at the top (Channels, Guide, Sports): Sports' cards go under it while they scroll,
    and their names showed through; frosted now. The channel that goes on behind the Guide: heard, its picture not across the
@@ -3477,9 +3495,54 @@ html .view--guide.is-gxl.is-compact.is-compact .grow__name { font-size: 22px; li
 html.is-portrait .osd .osd__liveicons.is-rows.is-rows { max-width: none; justify-content: flex-start; gap: 0 14px; }
 html.is-portrait .pv__top .pv__icons.is-rows { flex: 1 1 100%; max-width: none; justify-content: flex-start; gap: 0 16px; }
 /* two videos one above the other, as wide as a phone: the frame of the one you chose inside it, its sides were off the screen */
-html.is-portrait .mvt.is-focused { box-shadow: inset 0 0 0 4px #fff; }
+html.is-portrait .mvt.is-top.is-focused, html.is-phone .mvt.is-top.is-focused { box-shadow: inset 0 0 0 4px #fff; }
 html.is-portrait .osd.has-rows .osd__pop { bottom: calc(var(--safe-bottom, 0px) + 386px); }
 
+/* (3.8.2) Settings > Player Buttons > Fold the Buttons Away (js/osd.js folds): the arrow in the line of the times, and the
+   buttons on a line of their own under it; in Live TV, the arrow where the buttons were */
+.osd__fold { display: flex; align-items: center; justify-content: center; flex: none; width: 68px; height: 68px; color: rgba(255,255,255,0.86); cursor: pointer; }
+.pv.is-fold .pv__times { position: relative; }
+.pv.is-fold .osd__fold { position: absolute; left: 50%; top: 50%; width: 96px; margin: -34px 0 0 -48px; transition: transform 220ms var(--zoom); }
+.pv.is-fold.is-open .osd__fold { transform: rotate(180deg); }
+.pv__flap { display: none; align-items: center; justify-content: space-between; margin-top: 26px; }
+.pv.is-open .pv__flap { display: flex; animation: pvflap 220ms ease-out; }
+.pv__flap .pv__tabs { margin-top: 0; }
+.pv__flap .pv__icons.is-rows { justify-content: flex-start; max-width: 1000px; }
+@keyframes pvflap { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+.osd__liveicons .osd__fold { transform: rotate(-90deg); }
+.osd__liveicons:not(.is-shut) .osd__fold { display: none; }
+html.is-portrait .pv__flap { flex-wrap: wrap; } html.is-portrait .pv__flap .pv__icons { flex: 1 1 100%; } html.is-portrait .pv__flap .pv__tabs { margin-top: 20px; }
+html.is-portrait .osd:not(.osd--vod) .osd__liveicons.is-shut { justify-content: center; } html.is-portrait .osd__liveicons .osd__fold { height: 44px; transform: none; }
+
+/* (3.8.2, asked on r/APLSuite) Multiview: the frame of the tile chosen is inside it. Around it, the screen's edges cut it, and a tile on
+   the whole screen only showed four bright dots, in its rounded corners. That one has no frame: the small one loses its own */
+.mvt.is-focused:not(.is-top) { box-shadow: none; }
+.mvt.is-focused:not(.is-top)::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit; box-shadow: inset 0 0 0 5px #fff; pointer-events: none; }
+.mvt.is-whole { border-radius: 0; }
+.mvt.is-whole.is-focused:not(.is-top)::after { display: none; }
+/* a movie's or an episode's controls, at the bottom of its tile (js/multiview.js controls) */
+.mvc { position: absolute; z-index: 5; display: flex; flex-direction: column; justify-content: flex-end; box-sizing: border-box; padding: 0 24px 20px; direction: ltr; pointer-events: none; border-radius: 6px; background: linear-gradient(to top, rgba(0,0,0,0.82), rgba(0,0,0,0.5) 130px, rgba(0,0,0,0) 250px); }
+.mvc__row { display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
+.mvc__b { width: 76px; height: 76px; border-radius: 38px; display: flex; align-items: center; justify-content: center; color: #fff; pointer-events: auto; cursor: pointer; }
+.mvc__b + .mvc__b { margin-left: 26px; }
+.mvc__b.is-pp { background: #fff; color: #111; }
+.mvc__b.is-pressed { opacity: 0.65; }
+.mvc__line { display: flex; align-items: center; font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mvc__t { flex: none; white-space: nowrap; }
+.mvc__bar { flex: 1 1 auto; min-width: 0; height: 8px; margin: 0 16px; border-radius: 4px; background: rgba(255,255,255,0.28); overflow: hidden; }
+.mvc__bar i { display: block; width: 0; height: 100%; border-radius: 4px; background: #fff; }
+.mvc.is-big { padding: 0 60px 44px; }
+.mvc.is-big .mvc__line { font-size: 25px; }
+.mvc.is-beside { border-radius: 0; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 60px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 60px), transparent); }
+.is-phone .mvc__b { width: 92px; height: 92px; border-radius: 46px; }
+.is-phone .mvc.is-low { padding-bottom: 40px; }
+.mvt.is-ctl .mvt__label, .mvt.is-ctl .mvt__held { opacity: 0 !important; }
+.mvt__held { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 42px; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.6); color: #fff; }
+/* (3.8.2, #244) a replay reached by going back in the channel: its bar in the channel's time, what was on in the bubble (js/osd.js flowBar) */
+.osd__bar.is-scrubbing .pv__top .pv__icons { visibility: hidden; }          /* the bubble came over the buttons near the end of the bar */
+.osd__bubble.is-flow small { max-width: 560px; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.pv__times .osd__now b { font-weight: 700; } .pv__times .osd__tsby { margin-left: 14px; }
+.osd__tslive.is-on { color: #fff; }
 /* ---- GENERATED by tools/make-build.py from the gaps above: do not edit ---- */
 .no-gap * { row-gap: 0 !important; column-gap: 0 !important; }
 .no-gap .tabs > * + * { margin-left: 4px; }

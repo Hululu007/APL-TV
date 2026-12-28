@@ -636,6 +636,7 @@
             // the picture moves: no spinner left, in Live TV or full screen
             onTime: function (ms) { if (own) TV.own.time(ch, own); if (!seen && more.tell) TV.toast(more.tell, true); seen = true; if (!wait.classList.contains("is-hidden")) wait.classList.add("is-hidden"); if (TV.osd.playing()) TV.osd.buffering(false); if (even) hiccupFree(ch); if (more.onTime) more.onTime(ms); },
             onReconnect: function (n) {
+                if (more.over && more.over()) return;                      // (3.8.2, #248) the end of what a pause kept
                 if (even && seen && hiccup(ch, "reconnect", rect)) return;
                 askAccount();
                 if (n >= 2 && n < 4 && !more.waited && wait4(ch)) { waited = true; if (TV.osd.playing()) TV.osd.buffering(true); else wait.classList.remove("is-hidden"); return; }          // (3.8.1)
@@ -1315,6 +1316,13 @@
         }
         return null;
     }
+    /* (3.8.2, #244, asked by Upper2810) what was on at the moment t (ms), when it can be watched: { p, sec } (sec into it), or
+       null. A gap of up to 5 minutes in the guide goes with the program before it */
+    function replayAt(ch, t) {
+        var l = TV.epg.range(ch, t - 300000, t + 1), x = null, i;
+        for (i = 0; i < l.length; i++) if (!l[i][4] && l[i][0] <= t && (!x || l[i][0] > x[0])) x = l[i];
+        return x && !x[6] && canCatchup(ch, x[0]) ? { p: x, sec: Math.round((t - x[0]) / 1000) } : null;
+    }
     // p: [start, end, title]; played like a movie (seeking, pause), from its start
     // at: seconds into the program; flow: reached by going back in the channel, the programs follow each other (js/osd.js tsReplay)
     function playCatchup(ch, p, onClose, at, flow) {
@@ -1336,6 +1344,7 @@
         var o = { url: url, item: { id: "replay:" + ch.id, name: p[2] || ch.name, kind: "replay" }, title: p[2] || ch.name, sub: named + " · " + day + " · " + TV.hhmm(p[0]),
                      start: at || 0, noResume: true, from: p[0], to: p[1], onClose: function () { if (onClose && !o.goesOn) onClose(); }, alts: alts, rounds: 2,
                      nextWord: T("Next Program"), toLive: !!onClose, findNext: function () { return replayAfter(ch, p); }, onEpisode: function (x) { playCatchup(ch, x, onClose, 0, flow); }, flow: !!flow,
+                     at: function (t) { return replayAt(ch, t); }, onAt: function (x, sec) { playCatchup(ch, x, onClose, sec, true); },
                      findPrev: function () { return replayBefore(ch, p); }, onPrev: function (x, sec) { playCatchup(ch, x, onClose, Math.max(0, Math.round((Math.min(x[1], p[0]) - x[0]) / 1000) - sec), true); },
                      onAlt: function (a, e) { TV.log("replay: " + (a.by ? (a.by.raw || a.by.name) + "'s" : a.hls ? "its .m3u8" : a.fmt === "php" ? "/streaming/timeshift.php" : "/timeshift/") + " tried, the address before did not play (" + String(e).slice(0, 80) + ")"); },
                      onAltPlays: function (a) { if (a.fmt && src && src.tsFmt !== (a.fmt === "php" ? "php" : undefined)) { D.updateSource(src.id, { tsFmt: a.fmt === "php" ? "php" : "" }); TV.log("replay: this server's address kept"); } } };

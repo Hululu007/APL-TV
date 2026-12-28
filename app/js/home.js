@@ -436,6 +436,7 @@
     }
     function pickFeatured() {
         why = {};
+        if (TV.pref("bannerOff")) { reserve = []; return []; }          // (3.8.2, #223) Settings > Home: Home starts with your rows
         // little memory (core.js TV.SMALL): the new releases only (the trending titles need the whole catalog indexed)
         var out = TV.SMALL ? [] : interleave(mixed(forBanner("movies", "trend").slice(0, 24)).slice(0, 12), mixed(forBanner("series", "trend").slice(0, 14)).slice(0, 8), "trend", rowHidden("trendmovies"));
         if (out.length < 6) out = out.concat(interleave(mixed(forBanner("movies", "new").slice(0, 24)).slice(0, 12), mixed(forBanner("series", "new").slice(0, 14)).slice(0, 8), "new", rowHidden("newmovies")).filter(function (x) { return out.indexOf(x) < 0; }));
@@ -1310,6 +1311,8 @@
         /* The top bar hides only while you are in the rows: with the focus on the tabs it stays (#37, #36: a Home with no
            featured title yet, a big catalog still loading, kept the rows' zone and hid the bar over the tabs) */
         // and with no featured title, the first row stays under the bar (the start lands there)
+        // (3.8.2) no banner: a 3D theme's scenery is the rows' one from the first row (css/worlds.css), its stage was drawn around the rows
+        document.body.classList.toggle("no-banner", visible && !featured.length);
         document.body.classList.toggle("in-rows", inRows && visible && !!TV.shell && TV.shell.focusOn() === "view" && (featured.length > 0 || zone > 0));
         if (!inRows) { page.style.transform = "translateY(0)"; return; }
         var top = strips[zone].root.offsetTop;
@@ -1364,7 +1367,7 @@
             // (2.4) and in your Nuvio account (js/nuvio.js)
             if (TV.nuvio && TV.nuvio.fresh) TV.nuvio.fresh();
         },
-        hide: function () { visible = false; clearInterval(heroTimer); clearTimeout(trTimer); trStop(); if (TV.openCard) TV.openCard.leave("home"); if (TV.preview) TV.preview.leave("home"); TV.meta.clearQueue(); document.body.classList.remove("in-rows"); },
+        hide: function () { visible = false; clearInterval(heroTimer); clearTimeout(trTimer); trStop(); if (TV.openCard) TV.openCard.leave("home"); if (TV.preview) TV.preview.leave("home"); TV.meta.clearQueue(); document.body.classList.remove("in-rows", "no-banner"); },
         enter: function () { paint(true); },
         pointAt: function (el) {
             // Setup buttons have no strip. Pick the touched tile even if Home lost focus on a tab change.

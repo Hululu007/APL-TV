@@ -970,7 +970,22 @@
 
     /* Your own XMLTV guides (Settings > TV Guide > Your Guides, #26): matched by channel name, like the public ones.
        They fill the channels without programmes, or come first for every channel they have (Your Guides First). */
+    /* An address as typed: "https://" typed twice or not at all (the field showed nothing while typing) */
+    function guideUrl(t) {
+        t = String(t || "").replace(/\s+/g, "");
+        t = t.replace(/^(?:https?:\/*)+(https?:\/\/)/i, "$1");
+        if (t && !/^https?:\/\//i.test(t)) t = "https://" + t.replace(/^\/+/, "");
+        return t;
+    }
+    // guides added long ago with "https://https://..." are put right (3.8.2: as they are read, not only when their page is opened)
+    function mendGuides() {
+        var list = (TV.pref("myGuides") || []).filter(Boolean), fixed = list.map(guideUrl).filter(function (u, i, a) { return u && a.indexOf(u) === i; });
+        if (fixed.join("\n") === list.join("\n")) return false;
+        TV.setPref("myGuides", fixed);
+        return true;
+    }
     function loadMine(g) {
+        if (!TV.WEB) mendGuides();
         var urls = TV.WEB ? [] : (TV.pref("myGuides") || []).filter(Boolean), cat = TV.data.catalog();
         if (!urls.length || !cat || off()) { mine = {}; return Promise.resolve(); }
         var first = !!TV.pref("myGuidesFirst"), next = {}, from = Date.now() - 4 * 3600 * 1000, to = Date.now() + 26 * 3600 * 1000;
@@ -1652,7 +1667,7 @@
         });
     }
 
-    TV.epg = { backMs: backMs, aheadMs: aheadMs, touch: fire, warm: warm, guideLogo: guideLogo, otherLogo: otherLogo, plotOf: plotOf, aboutOf: aboutOf, factsOf: factsOf, isNew: isNew, picOf: picOf, searchProgrammes: searchProgrammes, searchReplay: searchReplay, busy: function () { return extraBusy || !!loading; }, prune: prune, now: now, at: at, range: range, artOf: artOf, list: list, has: has, wantPast: wantPast, lighten: lighten, reExtra: reExtra, mineAgain: mineAgain, progress: progress, loadAll: loadAll, ensure: ensure, clear: clear, onUpdate: onUpdate, b64: b64, scan: scan, scanSlices: scanSlices, ahead: ahead,
+    TV.epg = { guideUrl: guideUrl, mendGuides: mendGuides, backMs: backMs, aheadMs: aheadMs, touch: fire, warm: warm, guideLogo: guideLogo, otherLogo: otherLogo, plotOf: plotOf, aboutOf: aboutOf, factsOf: factsOf, isNew: isNew, picOf: picOf, searchProgrammes: searchProgrammes, searchReplay: searchReplay, busy: function () { return extraBusy || !!loading; }, prune: prune, now: now, at: at, range: range, artOf: artOf, list: list, has: has, wantPast: wantPast, lighten: lighten, reExtra: reExtra, mineAgain: mineAgain, progress: progress, loadAll: loadAll, ensure: ensure, clear: clear, onUpdate: onUpdate, b64: b64, scan: scan, scanSlices: scanSlices, ahead: ahead,
                chosen: chosen, setChannelGuide: setChannelGuide, guideShift: guideShift, setGuideShift: setGuideShift, guideSearch: guideSearch, hasGuideList: function () { return Object.keys(guideNames).length > 0; },
                findLogos: findLogos, countryName: countryName, guideFrom: guideFrom };          // (2.4.2, #151)
     // (2.4.2) a channel's countries (its tag, its category's name), for Sports' likely channels

@@ -866,6 +866,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void mvPlayAt(int i, String url, double x, double y, double w, double h, double start) { tiles.play(i, url, x, y, w, h, start); }
         @JavascriptInterface public void mvTop(int i, boolean on) { tiles.top(i, on); }         // (3.6) said before mvPlay
         @JavascriptInterface public void mvPlace(int i, double x, double y, double w, double h) { tiles.move(i, x, y, w, h); }
+        // (3.8.2) a movie's own controls on its tile
+        @JavascriptInterface public void mvPause(int i, boolean on) { tiles.hold(i, on); }
+        @JavascriptInterface public void mvSeek(int i, double s) { tiles.seek(i, s); }
         @JavascriptInterface public double mvPos(int i) { return tiles.pos(i); }
         @JavascriptInterface public double mvDur(int i) { return tiles.dur(i); }
         @JavascriptInterface public void mvVolume(int i, boolean on) { tiles.volume(i, on); }

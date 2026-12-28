@@ -238,8 +238,15 @@
         /* (3.8.1) free: sideways because the phone was turned: turned upright again, the page follows (js/live.js), so the
            screen is not held sideways (landscapeFree: an app from 3.8.1) */
         TV.turnsFree = function () { var A = global.APLAndroid; return !TV.WEB && !!A && typeof A.landscapeFree === "function"; };
+        /* (3.8.2, #223) a foldable or a tablet held upright (TV.ROOMY), known too while a video has turned the page sideways
+           and until the screen is back: Multiview opens as the screen is held (js/multiview.js) */
+        var upBefore = false, turnedOn = false, freedAt = 0;
+        TV.heldRoomy = function () { return TV.ROOMY || (upBefore && (turnedOn || Date.now() - freedAt < 2500)); };
         TV.videoTurn = function (on, free) {
             var A = global.APLAndroid;
+            if (on && !turnedOn) upBefore = TV.heldRoomy();
+            if (!on && turnedOn) freedAt = Date.now();
+            turnedOn = !!on;
             /* (2.3) a browser: the whole screen and sideways where the browser lets a page ask (Android's Chrome); on an
                iPhone, Safari keeps its bars and the phone is turned by hand. Held sideways, the video has the TV's layout */
             if (TV.WEB) {
@@ -568,7 +575,7 @@
     TV.fullKey = sk;
     TV.forget = function (fullKey) { delete memo[fullKey]; if (/^prefs(@|$)/.test(fullKey)) prefsReload(); };
 
-    var DEFAULTS = { skipSec: 10, whoAtStart: true, kidLeaveCode: true, kidsCodeOnly: false, guideEvery: 0, guideBack: 0, guideAhead: 0, guideKeep: false, guideNames: true, guideCol: "normal", guideText: "auto", liveTabs: "both", tvGuide: true, sportsTab: true, guideTab: true, audioDelay: 0, nightMode: "off", pictureMode: "fit", language: "auto", titleArt: "auto", backdropQuality: "standard", sounds: true, searchSuggest: false, showAdult: false, mergeQuality: true, chanOrder: "list", autoPreview: false, motion: true, startTab: "home", lastChannel: null, timeFormat: "24",
+    var DEFAULTS = { skipSec: 10, osdFold: false, whoAtStart: true, kidLeaveCode: true, kidsCodeOnly: false, guideEvery: 0, guideBack: 0, guideAhead: 0, guideKeep: false, guideNames: true, guideCol: "normal", guideText: "auto", liveTabs: "both", tvGuide: true, sportsTab: true, guideTab: true, audioDelay: 0, nightMode: "off", pictureMode: "fit", language: "auto", titleArt: "auto", backdropQuality: "standard", sounds: true, searchSuggest: false, showAdult: false, mergeQuality: true, chanOrder: "list", autoPreview: false, motion: true, startTab: "home", lastChannel: null, timeFormat: "24",
                      audioLang: "auto", audioLang2: "orig", subLang: "auto", subLang2: "off", subSize: "m", subColor: "white", subBg: "outline", subPos: "low", autoNext: false, backToCorner: false, leavePip: true, skipIntro: "button", resumePrompt: true, autoUpdate: true, screenSaver: "auto", oledMode: "auto", tidyCats: true, tidyNames: true, kbLayout: "auto", timeshift: true, crashReports: "ask", lightMode: "auto",
                      phoneRemote: true };                           // (2.3) js/remote.js: a phone of the account can control this screen
     /* a store's package: the services' logos are for those who ask for them (Settings > Streaming Services). Shown first to someone
@@ -583,6 +590,7 @@
     DEFAULTS.themeMusic = true; DEFAULTS.hiddenWords = [];           // (2.6) js/thememusic.js, js/data.js wordHit
     DEFAULTS.subNeat = false; DEFAULTS.subBack = true; DEFAULTS.subSync = true;                   // (2.6) js/subtools.js, js/osd.js sayAgain
     DEFAULTS.qualityMarks = true;                    // (2.5) js/quality.js: what really plays, under the title in the player's bar
+    DEFAULTS.vodCatsPlace = "top";                  // (3.8.2, #223) the same for Movies and Series (js/vod.js)
     DEFAULTS.catsPlace = "top";                     // (3.6, #223) js/catcol.js: the categories of Live TV and the Guide, a row at the top or a column on the left
     DEFAULTS.liveLook = "row";                      // (3.6.2, #239) js/live.js: its channels in one row under the program, or a wall of large pictures ("grid")
     DEFAULTS.liveKeep = true;                       // (2.4.9, #177) the channel goes on behind the list of channels
@@ -608,10 +616,10 @@
                      yearSeen: 2,                                   // (3.0) js/year.js: the year it has seen, on any of its screens
                      serverTab: 1,
                      podcastsTab: 1, podSpeed: 2,                   // (3.0) js/podcasts.js
-                     timeFormat: 1, bannerMine: 2,                  // (3.1, #119) 12 or 24 hours, #196 My List in Home's banner
+                     timeFormat: 1, bannerMine: 2, bannerOff: 2,                  // (3.1, #119) 12 or 24 hours, #196 My List in Home's banner
                      showTrailers: 1,                               // (3.1) js/beforemovie.js
                      cardShape: 1, cwCards: 1, cardEdge: 1, coverMarks: 1, openCards: 1, watchLog: 1,
-                     catsPlace: 1, liveLook: 1,                     // (3.6) js/catcol.js, (3.6.2) js/live.js
+                     catsPlace: 1, vodCatsPlace: 1, liveLook: 1,                     // (3.6) js/catcol.js, (3.6.2) js/live.js
                      sportsChannels: 1, sportsLang: 1, sportsCcs: 1 };            // (#119) its own sports channels                    // (2.4.9, #172) its cards: a child's choice stays on its profile
     var pprefs = profileId !== "main" ? (TV.load("prefs@" + profileId, {}) || {}) : null, kidNow = false;
     function prefsReload() { prefs = TV.load("prefs", {}) || {}; pprefs = profileId !== "main" ? (TV.load("prefs@" + profileId, {}) || {}) : null; }
@@ -1670,6 +1678,12 @@
         }
         return pad(d.getHours()) + ":" + pad(d.getMinutes());
     };
+    // the arrow that turns around the seconds a press skips: the player's touch buttons (js/osd.js), a multiview tile's (js/multiview.js)
+    TV.skipIcon = function (fwd, sec, size) {
+        return "<svg viewBox='0 0 48 48' width='" + size + "' height='" + size + "' fill='none' stroke='currentColor' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'>" +
+            (fwd ? "<path d='M38 24a14 14 0 1 1-4.1-9.9'/><path d='M34 6v8.5h-8.5'/>" : "<path d='M10 24a14 14 0 1 0 4.1-9.9'/><path d='M14 6v8.5h8.5'/>") +
+            "<text x='24' y='29' text-anchor='middle' font-size='13' font-weight='700' fill='currentColor' stroke='none'>" + sec + "</text></svg>";
+    };
     TV.duration = function (sec) {
         sec = Math.max(0, Math.round(sec || 0));
         var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
@@ -1818,6 +1832,7 @@
         cc: '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10.5 10.2a2.3 2.3 0 1 0 0 3.6M17.5 10.2a2.3 2.3 0 1 0 0 3.6"/>',
         eyeCheck: '<path d="M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12z"/><path d="M9 12l2 2 4-4"/>',
         chevron: '<path d="M9 5l7 7-7 7"/>',
+        chevronDown: '<path d="M5 9l7 7 7-7"/>',
         right: '<path d="M9 5l7 7-7 7"/>',                                     // the remote's Right: the same in Arabic
         calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.6"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
         tv: '<rect x="2.5" y="5" width="19" height="13" rx="2.5"/><path d="M8 21h8"/>',

@@ -844,6 +844,8 @@
             });
         },
         tsInfo: function (id) { return call("/ts/info?id=" + encodeURIComponent(id), { timeout: 6000 }).then(function (r) { if (r.status !== 200) throw new Error("none"); return json(r); }); },
+        // (3.8.2, #248) the moment paused at is not thrown away (0: it goes on); an older helper answers 404: as before
+        tsHold: function (id, t, max) { return call("/ts/hold?id=" + encodeURIComponent(id) + "&t=" + Math.floor(t) + (max ? "&max=" + max : ""), { method: "POST", timeout: 5000 }).catch(function () {}); },
         tsStop: function () { return call("/ts/stop", { timeout: 5000 }).catch(function () {}); },
         /* (2.0, #80) Recordings (js/recordings.js): the helper records and keeps them on the drive */
         recList: function () { return call("/rec/list", { timeout: 8000 }).then(function (r) { if (r.status === 404) return { list: [], old: true }; return json(r); }); },

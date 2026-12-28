@@ -1430,15 +1430,16 @@
     /* Your channels by that name, read once per playlist (kept with it: a second look costs nothing), each with its
        countries (its tag, its category's name; none: the screen's) */
     var bcIdx = null;
-    function bcIndex(chans, cat) {
-        if (bcIdx && bcIdx.cat === cat && bcIdx.n === chans.length) return bcIdx;
+    function bcIndex(chans, cat, own) {
+        if (!own && bcIdx && bcIdx.cat === cat && bcIdx.n === chans.length) return bcIdx;
         var keys = {};
         chans.forEach(function (ch) {
             var k = bcKey(ch.cname || ch.name);
             if (k.length >= 2) (keys[k] = keys[k] || []).push(ch);
         });
-        bcIdx = { cat: cat, n: chans.length, keys: keys, all: Object.keys(keys), pat: {}, cc: {} };
-        return bcIdx;
+        var x = { cat: cat, n: chans.length, keys: keys, all: Object.keys(keys), pat: {}, cc: {} };
+        if (!own) bcIdx = x;
+        return x;
     }
     function bcCcs(idx, ch) {
         var c = idx.cc[ch.id];
@@ -1505,12 +1506,32 @@
     var HOW = { guide: 3, tv: 3, name: 2, team: 1.5, rights: 1 };
 
     var where = {}, findTimer = null, findTok = 0, finding = false, findAt = 0;
-    function findSoon(ms) { clearTimeout(findTimer); findTimer = setTimeout(findAll, ms || 300); }
+    /* (3.8.2, crash reports 474 and 475: the same Fire TV Stick of 0.9 GB, closed twice on a match) With little memory and a
+       video full screen, the search through every channel waits for the end of the video: it ran behind it each time a guide
+       came in, 95 s each. Meanwhile the channel on screen is looked at alone (Match View's button, js/matchview.js). What the
+       scores over the video ask for (asked) is searched at once, as before */
+    var findAsked = false, restCh = "";
+    function behindVideo() { return TV.SMALL && !!(TV.osd && TV.osd.isOpen && TV.osd.isOpen()); }
+    function findSoon(ms, asked) {
+        clearTimeout(findTimer);
+        findAsked = findAsked || !!asked;
+        findTimer = setTimeout(function () { var a = findAsked; findAsked = false; if (!a && behindVideo()) findRest(true); else findAll(null, a); }, ms || 300);
+    }
+    function findRest(first) {
+        clearTimeout(findTimer);
+        if (!behindVideo()) { restCh = ""; findDone = false; if (visible || sheet.open) { TV.log("sports: the video is over, the matches' channels now"); findSoon(1500); } return; }
+        var ch = TV.osd.vodNow && TV.osd.vodNow() ? null : TV.osd.current(), id = ch ? ch.id : "";
+        if (first) { findTok++; finding = false; if (!restCh) TV.log("sports: the matches' channels wait for the end of the video (little memory)"); }
+        if (id && (first || id !== restCh)) findAll(ch);
+        restCh = id || "-";
+        findTimer = setTimeout(function () { findRest(); }, 2000);
+    }
     function guideEnd() { return Date.now() + 25 * 3600000; }         // the guide is read up to 26 h ahead (epg.js)
     /* The channels for every match still to come or in play, in small steps (the remote keeps answering) */
     var namedMemo = null, findDone = false;
     var calPool = [];                                                  // (2.5) the matches js/sportscal.js shows: their channels too, their score in play
-    function findAll() {
+    // one: that channel alone (findRest); asked: not put off by a video
+    function findAll(one, asked) {
         var cat = D.catalog(), tok = ++findTok;
         var seenIds = {}, pool = matches.concat(mine, ovPool, calPool, sheet.open && sheet.m ? [sheet.m] : []).filter(function (m) { if (seenIds[m.id]) return false; seenIds[m.id] = 1; return true; });
         var ms = pool.filter(function (m) {
@@ -1524,7 +1545,8 @@
         if (cat && sheet.open && sheet.m) aheadFor(sheet.m, cat);
         if (!cat || !ms.length) { ms.forEach(function (m) { where[m.id] = { langs: {}, order: [], n: 0 }; }); refreshShown(); return; }
         finding = true;
-        var idx = {}, found = {}, chans = cat.live.chans.filter(visibleChan), now = Date.now(), tFind = now;
+        var idx = {}, found = {}, chans = one ? [one] : cat.live.chans.filter(visibleChan), now = Date.now(), tFind = now;
+        function later(fn) { if (!one && !asked && behindVideo()) { if (tok === findTok) findRest(true); return; } setTimeout(fn, 0); }
         ms.forEach(function (m) { found[m.id] = []; });
         // (2.4) one team named (oneOf), the Konferenz slots (#141)
         var idx1 = {}, slots = confSlots(pool), cfound = {}, cnets = {};
@@ -1533,12 +1555,14 @@
         ms.forEach(function (m) { if (m.start < guideEnd()) { from = Math.min(from, m.start - 50 * 60000); to = Math.max(to, m.start + 3 * 3600000); } });
         // 0. the official broadcaster, by its name in your lists (weeks ahead, guide or not); in your language
         // the channels by their broadcaster's name: read once per playlist (21 000 names took a moment each time)
-        if (!namedMemo || namedMemo.cat !== cat || namedMemo.n !== chans.length) {
+        var memo = one ? null : namedMemo;
+        if (!memo || memo.cat !== cat || memo.n !== chans.length) {
             var nm = {};
             chans.forEach(function (ch) { var k = tvKey(ch.cname || ch.name); if (k) (nm[k] = nm[k] || []).push(ch); });
-            namedMemo = { cat: cat, n: chans.length, named: nm };
+            memo = { cat: cat, n: chans.length, named: nm };
+            if (!one) namedMemo = memo;
         }
-        var named = namedMemo.named, bidx = bcIndex(chans, cat), here = {};
+        var named = memo.named, bidx = bcIndex(chans, cat, !!one), here = {};
         var keys = Object.keys(named), nets = {}, want = rights().cc === "US" ? "en" : TV.lang;
         function sliced(list, fn, done) {
             var k = 0;
@@ -1546,7 +1570,7 @@
                 if (tok !== findTok) return;
                 var t0 = Date.now();
                 for (; k < list.length && Date.now() - t0 < 10; k++) fn(list[k]);
-                if (k < list.length) setTimeout(run, 0); else done();
+                if (k < list.length) later(run); else done();
             })();
         }
         function index(m) { aliasInto(idx, m); oneInto(idx1, m); }
@@ -1626,7 +1650,7 @@
                 if (!h) continue;
                 for (var id in h) if (h[id].side === 3 && Math.abs(h[id].m.start - now) < 18 * 3600000) found[id].push({ ch: ch, how: "name" });
             }
-            if (i < chans.length) { setTimeout(byName, 0); return; }
+            if (i < chans.length) { later(byName); return; }
             guide();
         }
         // 2. the TV guide: a programme naming both teams, on the air at the match's start
@@ -1670,7 +1694,7 @@
                         }
                     }
                 }
-                if (g < groups.length) { setTimeout(step, 0); return; }
+                if (g < groups.length) { later(step); return; }
                 finish();
             }
         }
@@ -1690,6 +1714,7 @@
             ms.forEach(function (m) {
                 found[m.id] = found[m.id].filter(function (x) { return (x.how !== "rights" && x.how !== "tv") || !elsewhere(x.ch, m); });
                 var l = found[m.id], sure = l.some(function (x) { return x.how === "guide" || x.how === "tv"; });
+                if (one && (!l.length || chansOf(m).some(function (c) { return c.id === one.id; }))) return;        // what was known of the others stays
                 // a step that found nothing yet for a match keeps what an earlier search had found for it
                 if (!last && !l.length && where[m.id] && where[m.id].n) return;
                 /* (2.4.2) the guide named the match: the likely channels after it, those of a network it did not name
@@ -1701,6 +1726,7 @@
                 where[m.id].here = !!here[m.id];
                 where[m.id].guess = !sure && l.some(function (x) { return x.how === "rights"; });
             });
+            if (one) return;
             // (2.4, #141) the Konferenz slots: the same way
             confNow = slots;
             slots.forEach(function (sl) {
@@ -1715,6 +1741,7 @@
             refreshShown();
         }
         function finish() {
+            if (one) { finding = false; publish(true); return; }
             finding = false; findDone = true; findAt = Date.now();
             if (visible && !behind.ch) behindCheck();
             publish(true);
@@ -4447,7 +4474,7 @@
         // their channels looked for now (once): OK on a goal plays at once
         ovPool = live.slice(0, 8).concat(soon);
         var ids = ovPool.map(function (m) { return m.id; }).join(",");
-        if (ids !== pul.ids) { pul.ids = ids; if (ovPool.some(function (m) { return !where[m.id]; })) findSoon(2000); }
+        if (ids !== pul.ids) { pul.ids = ids; if (ovPool.some(function (m) { return !where[m.id]; })) findSoon(2000, true); }
         return { live: live.map(brief), soon: soon.map(brief) };
     }
     // what the corner shows of a match: its names, its score, its minute (Hide Scores: js/scores.js shows no score)
@@ -4498,7 +4525,7 @@
         if (!ovPool.some(function (x) { return x.id === m.id; })) ovPool.push(m);
         return new Promise(function (resolve) {
             var t0 = Date.now();
-            findSoon(30);
+            findSoon(30, true);
             (function wait() {
                 if ((Date.now() - t0 > 400 && !finding) || Date.now() - t0 > 20000) { resolve(chansOf(m)); return; }
                 setTimeout(wait, 300);

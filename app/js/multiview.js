@@ -16,6 +16,8 @@
    tile's list; it starts where you stopped and keeps where you are. And a
    layout with one big tile and two small ones.
    (3.3, asked on r/APLSuite) And one big with one small.
+   (3.8.2, asked on r/APLSuite) A movie's or an episode's own controls on its
+   tile: OK on the one you hear, or its menu (controls, below).
    ============================================================ */
 (function (global) {
     "use strict";
@@ -111,6 +113,7 @@
     Extra.prototype.play = function (url, r, onErr, o) {
         this.stop();
         o = o || {};
+        this.held = false;
         var store = global.webapis && global.webapis.avplaystore;
         var self = this;
         if (store && store.getPlayer && !TV.PREVIEW) {
@@ -162,7 +165,7 @@
             v.addEventListener("playing", function first() {
                 v.removeEventListener("playing", first);
                 setTimeout(function () { if (mainOn && TV.player.state() === "PAUSED") lost(); }, 800);
-                v.addEventListener("pause", function () { if (open) lost(); });           // the main player started after it
+                v.addEventListener("pause", function () { if (open && !self.held) lost(); });           // the main player started after it
             });
         }
         this.kind = "video";
@@ -183,6 +186,23 @@
     // (2.3) where its video is and how long it is, in seconds (0: it cannot tell)
     Extra.prototype.pos = function () { try { return this.v ? this.v.currentTime : this.p ? this.p.getCurrentTime() / 1000 : this.kind === "native" && B.mvPos ? B.mvPos(this.i) : 0; } catch (e) { return 0; } };
     Extra.prototype.dur = function () { try { var d = this.v ? this.v.duration : this.p ? this.p.getDuration() / 1000 : this.kind === "native" && B.mvDur ? B.mvDur(this.i) : 0; return isFinite(d) ? d : 0; } catch (e) { return 0; } };
+    // (3.8.2) paused by you, and moved in its video
+    Extra.prototype.canHold = function () { return this.kind !== "native" || typeof B.mvPause === "function"; };
+    Extra.prototype.hold = function (on) {
+        this.held = on;
+        try {
+            if (this.v) { if (on) this.v.pause(); else { var p = this.v.play(); if (p && p.catch) p.catch(function () {}); } }
+            else if (this.p) { if (on) this.p.pause(); else this.p.play(); }
+            else if (this.kind === "native") B.mvPause(this.i, on);
+        } catch (e) { TV.log("multiview tile " + this.i + " pause: " + e.message); }
+    };
+    Extra.prototype.seek = function (sec) {
+        try {
+            if (this.v) this.v.currentTime = sec;
+            else if (this.p) this.p.seekTo(Math.floor(sec * 1000), function () {}, function () {});
+            else if (this.kind === "native") B.mvSeek(this.i, sec);
+        } catch (e) { TV.log("multiview tile " + this.i + " seek: " + e.message); }
+    };
     // whether this tile can give its sound without starting again (Samsung's extra players stay silent)
     Extra.prototype.canSound = function () { return this.kind === "video" || this.kind === "native"; };
     Extra.prototype.sound = function (on) {
@@ -195,7 +215,7 @@
         if (this.kind === "native") { try { B.mvStop(this.i); } catch (e) {} }
         if (this.h) { TV.player.detach(this.h); this.h = null; }
         if (this.v) { try { this.v.pause(); this.v.removeAttribute("src"); while (this.v.firstChild) this.v.removeChild(this.v.firstChild); this.v.load(); } catch (e) {} if (this.v.parentNode) this.v.parentNode.removeChild(this.v); this.v = null; }
-        this.obj = null; this.kind = ""; this.onErr = null; this.again = null;
+        this.obj = null; this.kind = ""; this.onErr = null; this.again = null; this.held = false;
     };
 
     /* ---------- tiles ---------- */
@@ -215,13 +235,13 @@
         if (!root) return;
         var what = [layout, focus, audio].concat(slots.map(function (s) { return s ? nameOf(s) : ""; })).join("|");
         if (what !== namesOf) { namesOf = what; showNames(); }
-        for (var n = root.lastChild, p; n; n = p) { p = n.previousSibling; if (n !== listBox) root.removeChild(n); }
+        for (var n = root.lastChild, p; n; n = p) { p = n.previousSibling; if (n !== listBox && !(ctl && n === ctl.box)) root.removeChild(n); }
         if (listBox && listBox.parentNode !== root) listBox = null;
         tiles = [];
         var rs = rects();
         rs.forEach(function (r, i) {
             var s = slots[i];
-            var t = el("div", "mvt" + (s && i === audio ? " is-audio" : "") + (layout === OVER && i ? " is-top" : "") + (s && s.err ? " is-err" : ""));
+            var t = el("div", "mvt" + (s && i === audio ? " is-audio" : "") + (layout === OVER ? i ? " is-top" : " is-whole" : "") + (s && s.err ? " is-err" : "") + (ctl && ctl.i === i ? " is-ctl" : ""));
             t.style.left = r[0] + "px"; t.style.top = r[1] + "px"; t.style.width = r[2] + "px"; t.style.height = r[3] + "px";
             t.setAttribute("data-i", String(i));
             if (!s) t.innerHTML = "<div class='mvt__empty'><div class='mvt__plus'>" + TV.icon("plus", 44) + "</div><span>" + esc(T("Add a channel or a video")) + "</span></div>";
@@ -229,15 +249,18 @@
                 t.innerHTML = "<div class='mvt__label'><span class='mvt__audio'>" + TV.icon("speaker", 22) + "</span><span>" + esc(nameOf(s)) + "</span></div>" +
                     (s.err ? "<div class='mvt__err'>" + esc(s.vod ? T("This screen cannot play one more video at once.") : T("This screen cannot play one more channel at once.")) + "</div>" : "");
             }
+            // (3.8.2) paused by you: said in its middle, its controls gone
+            if (s && s.vod && !s.err && heldAt(i)) t.appendChild(el("div", "mvt__held", TV.icon("pause", 40)));
             if (i === focus) t.classList.add("is-focused");
             root.insertBefore(t, listBox);
             tiles.push(t);
         });
+        if (ctl) { if (!slots[ctl.i] || slots[ctl.i].err || !rs[ctl.i]) closeCtl(); else ctl.place(rs[ctl.i]); }
         screen.tiles = tiles; screen.index = focus;          // a tap or a held finger on a tile (js/touch.js byTile)
         // the keys' hint for a few seconds (it would cover the bottom tiles' names)
         if (Date.now() > hintUntil || listBox) return;
         // (3.6) tiles down to the bottom (four, one big and two small): at the top, it was over a tile's name
-        var low = rs.some(function (r) { return r[1] + r[3] > (TV.player.FULL || [0, 0, 0, 1080])[3] - 60; });
+        var low = rs.some(function (r) { return r[1] + r[3] > (TV.player.FULL || [0, 0, 0, 1080])[3] - 60 - (TV.PORTRAIT ? TV.safe.bottom : 0); });
         var name = saved >= 0 && list()[saved] ? list()[saved].name : "";
         root.insertBefore(el("div", "mvui__hint" + (low ? " is-top" : ""), (name ? "<b>" + esc(name) + "</b> · " : "") + esc(T("OK: sound or add · Hold OK: options · Back: full screen"))), listBox);
     }
@@ -304,7 +327,12 @@
         if (!s || k === audio) return;
         var x = players[k], canMain = TV.player.canMute && TV.player.canMute();
         if (k === main || (canMain && x && x.canSound())) { audio = k; applySound(); draw(); TV.log("multiview: sound on tile " + k); return; }
-        var old = main;
+        mainTo(k);
+        TV.log("multiview: sound on tile " + k + " (the main player moved there)");
+    }
+    // the main player on tile k, which is heard; the tile it leaves gets an extra player (those two start again)
+    function mainTo(k) {
+        var x = players[k], old = main;
         keepPlace(k); keepPlace(old);                          // (2.3) the two movies go on where they were
         if (x) x.stop();
         TV.player.stop();
@@ -312,7 +340,114 @@
         start(k); start(old);
         applySound();
         draw();
-        TV.log("multiview: sound on tile " + k + " (the main player moved there)");
+    }
+    /* ---------- (3.8.2, asked on r/APLSuite) a movie's or an episode's controls, at the bottom of its tile ----------
+       As in the player: Left and Right skip (held: faster and faster), OK pauses and plays; a finger has the three buttons.
+       Up, Down, Back, or a few seconds without a key: gone, and the arrows choose a tile again. A channel has none. */
+    var ctl = null, SLOW_SEEK = !!TV.TIZEN;                    // a Samsung's player holds the app while it moves: the presses are gathered longer
+    function heldAt(i) { return !slots[i] || !slots[i].on ? false : i === main ? TV.player.state() === "PAUSED" : !!(players[i] && players[i].held); }
+    function placeAt(i) { return (i === main ? TV.player.position() : players[i] && players[i].pos ? players[i].pos() : 0) || (slots[i] || {}).pos || 0; }
+    function lengthAt(i) { return (i === main ? TV.player.duration() : players[i] && players[i].dur ? players[i].dur() : 0) || (slots[i] || {}).dur || 0; }
+    function skipSec() { var n = +TV.pref("skipSec"); return n >= 5 && n <= 60 ? n : 10; }
+    function canCtl(i) { var s = slots[i]; return !!(s && s.vod && !s.err && s.on); }
+    // the movie the remote's play and skip keys are for: the tile chosen, else the one you hear
+    function ctlTile() { return canCtl(focus) ? focus : canCtl(audio) ? audio : -1; }
+    // false: it cannot (an Android app from before 3.8.2, its small tile on top: said how to update)
+    function ready(i) {
+        var x = players[i];
+        if (i === main || !x || x.canHold()) return true;
+        if (layout === OVER) { if (TV.updater && TV.updater.tellApp) TV.updater.tellApp(true); return false; }
+        mainTo(i);                                             // the main player can, from any version
+        return true;
+    }
+    function closeCtl() {
+        if (!ctl) return;
+        var c = ctl;
+        ctl = null;
+        c.end();
+        if (c.box.parentNode) c.box.parentNode.removeChild(c.box);
+        TV.popNav(c.nav);
+    }
+    function controls(i) {
+        if (ctl) { if (ctl.i === i) { ctl.stay(); return ctl; } closeCtl(); }
+        if (!canCtl(i) || !ready(i)) return null;
+        var box = el("div", "mvc", "<div class='mvc__row'><div class='mvc__b' data-do='back'></div><div class='mvc__b is-pp' data-do='pp'></div><div class='mvc__b' data-do='fwd'></div></div>" +
+            "<div class='mvc__line'><span class='mvc__t'></span><div class='mvc__bar'><i></i></div><span class='mvc__t'></span></div>");
+        var bs = box.querySelectorAll(".mvc__b"), ts = box.querySelectorAll(".mvc__t"), fill = box.querySelector("i"), pp = null, target = null, sent = 0, seekT = null, hideT = null, hit = null, heldFrom = 0;
+        function paint() {
+            var on = !heldAt(i), d = lengthAt(i), p = target === null ? placeAt(i) : target;
+            // there (or 4 s later): the player's own place again
+            if (target !== null && sent && (Math.abs(placeAt(i) - target) < 3 || Date.now() - sent > 4000)) { target = null; sent = 0; }
+            if (on !== pp) { pp = on; bs[1].innerHTML = TV.icon(on ? "pause" : "play", 44); }
+            ts[0].textContent = TV.duration(p); ts[1].textContent = d ? TV.duration(d) : "";
+            fill.style.width = (d ? Math.min(100, p / d * 100) : 0) + "%";
+        }
+        function stay() { clearTimeout(hideT); hideT = setTimeout(function () { closeCtl(); draw(); }, 6000); }
+        function toggle(want) {
+            var held = heldAt(i), on = want === undefined ? !held : want;
+            if (on !== held) { if (i === main) { if (on) TV.player.pause(); else TV.player.resume(); } else if (players[i]) players[i].hold(on); }
+            setTimeout(function () { if (ctl === me) paint(); }, 120);
+            paint(); stay();
+        }
+        function go() {
+            if (target === null) return;
+            sent = Date.now();
+            if (i === main) TV.player.seekTo(target); else if (players[i]) players[i].seek(target);
+        }
+        function skip(dir, big) {
+            var d = lengthAt(i), step = (big ? 3 : 1) * skipSec();
+            stay();
+            if (!d) return;
+            if (TV.isHeld()) { heldFrom = heldFrom || Date.now(); var t = Date.now() - heldFrom; step = t < 1500 ? 5 : t < 4000 ? 15 : t < 7000 ? 40 : 90; } else heldFrom = 0;
+            target = TV.clamp((target === null ? placeAt(i) : target) + dir * step, 0, Math.max(0, d - 2)); sent = 0;
+            TV.sound.tick(); paint();
+            clearTimeout(seekT); seekT = setTimeout(go, SLOW_SEEK ? 900 : 450);
+        }
+        var nav = {
+            // a finger or the mouse: a button; anywhere else, the controls go (the tile under it is chosen)
+            pointAt: function (t, click) {
+                hit = null;
+                if (!click) return true;
+                var b = t.closest ? t.closest(".mvc__b, .mvt") : t;
+                hit = b && b.classList.contains("mvc__b") ? { act: b.getAttribute("data-do") } : { tile: b && b.classList.contains("mvt") ? +b.getAttribute("data-i") : i };
+                return true;
+            },
+            swipe: function () { return true; },
+            key: function (code) {
+                hit = null;
+                if (code === K.LEFT || code === K.RW) skip(-1, code === K.RW);
+                else if (code === K.RIGHT || code === K.FF) skip(1, code === K.FF);
+                else if (code === K.PLAYPAUSE) toggle();
+                else if (code === K.PLAY) toggle(false);
+                else if (code === K.PAUSE) toggle(true);
+                else if (code === K.UP || code === K.DOWN) { closeCtl(); screen.key(code); draw(); }
+                else if (TV.isBack(code)) { closeCtl(); draw(); }
+            },
+            ok: function () {
+                var h = hit; hit = null;
+                if (!h || h.act === "pp") toggle();
+                else if (h.act) skip(h.act === "fwd" ? 1 : -1);
+                else { closeCtl(); if (h.tile !== i) { screen.focus(h.tile); screen.ok(); } draw(); }
+            }
+        };
+        var tick = setInterval(paint, 500);
+        var me = ctl = {
+            i: i, box: box, nav: nav, stay: stay, toggle: toggle, skip: skip,
+            // a skip asked just before it closes is done all the same
+            end: function () { clearInterval(tick); clearTimeout(hideT); clearTimeout(seekT); if (target !== null && !sent) go(); },
+            place: function (r) {
+                // inside the tile's frame; on the whole screen it stops where the small one, over its right corner, starts
+                var beside = layout === OVER && i === 0, f = layout === OVER ? 0 : 5, w = beside ? rects()[1][0] - r[0] : r[2] - 2 * f;
+                box.style.left = r[0] + f + "px"; box.style.width = w + "px"; box.style.top = r[1] + f + "px"; box.style.height = r[3] - 2 * f + "px";
+                box.className = "mvc" + (r[2] >= 900 ? " is-big" : "") + (beside ? " is-beside" : "") + (r[1] + r[3] > (TV.player.FULL || [0, 0, 0, 1080])[3] - 20 ? " is-low" : "");
+            }
+        };
+        bs[0].innerHTML = TV.skipIcon(false, skipSec(), 52); bs[2].innerHTML = TV.skipIcon(true, skipSec(), 52);
+        root.appendChild(box);
+        TV.pushNav(nav);
+        draw(); paint(); stay();
+        TV.log("multiview: the controls of tile " + i);
+        return me;
     }
     function followSoon() {
         clearTimeout(followTimer);
@@ -346,6 +481,8 @@
         focus = firstFull(audio) >= 0 ? audio : audio === 0 ? 1 : 0;
         layout = o.layout === 4 || (o.layout === 3 && !slots[3]) || ((o.layout === PAIR || o.layout === STACK) && pairFits()) || (o.layout === OVER && overFits()) ? o.layout : 2;
         if (layout === 2) setLayout();
+        // (3.8.2, #223) a foldable or a tablet held upright: one above the other, each as wide as the screen (side by side turned it, two small pictures between black bands)
+        if (layout === 2 && !o.layout && TV.heldRoomy && TV.heldRoomy()) layout = STACK;
         turnPhone();                                         // (2.0) sideways on a phone (js/core.js)
         open = true;
         hintUntil = Date.now() + 6000;
@@ -362,6 +499,7 @@
         for (var k = 0; k < 4; k++) { keepPlace(k); saveVod(slots[k]); }
         D.resumeChanged();
         open = false;
+        closeCtl();
         if (picker) picker.close();                // (3.6) closed with its list open (another page asked for): the list too
         clearTimeout(followTimer); clearTimeout(namesTimer); namesOf = "";
         if (!toFull && TV.PHONE && TV.videoTurn) TV.videoTurn(false);
@@ -549,6 +687,8 @@
             head.innerHTML = "<span>" + esc(T("Add a channel or a video")) + "</span><em>" + (groups.length > 1 ? "◀ " : "") + esc(g.name) + (groups.length > 1 ? " ▶" : "") + "</em><small>" + items.length + "</small>";
             vl.set(items, 0);
         }
+        // (3.8.2) your only favorite is already on screen: the next list, not an empty one
+        while (gi < groups.length - 1 && !itemsOf(groups[gi]).length) gi++;
         show(); vl.setActive(true);
         function step(n) { gi = (gi + n + groups.length) % groups.length; TV.sound.tick(); show(); }
         function chooseList() { TV.menu(T("Add a channel or a video"), groups.map(function (g, n) { return { label: g.name, check: n === gi, focus: n === gi, run: function () { gi = n; show(); } }; })); }
@@ -600,6 +740,12 @@
         key: function (code) {
             var n = rects().length, cols = 2;
             showNames();
+            // (3.8.2) the remote's own keys, for the movie chosen or heard: its controls show, and it is done
+            if (code === K.PLAYPAUSE || code === K.PLAY || code === K.PAUSE || code === K.RW || code === K.FF) {
+                var mt = ctlTile(), mc = mt >= 0 ? controls(mt) : null;
+                if (mc) mc.nav.key(code); else if (mt < 0) TV.sound.edge();
+                return;
+            }
             // (2.3) one big, two small: Right from the big one to the top small one, Left back to the big one
             if (layout === 3 && (code === K.LEFT || code === K.RIGHT || code === K.UP || code === K.DOWN)) {
                 var to = code === K.RIGHT ? (focus === 0 ? 1 : -1) : code === K.LEFT ? (focus ? 0 : -1) : code === K.DOWN ? (focus === 1 ? 2 : -1) : (focus === 2 ? 1 : -1);
@@ -631,11 +777,13 @@
         ok: function () {
             clearTimeout(followTimer);
             if (!slots[focus]) { pick(focus); return; }
+            if (focus === audio && canCtl(focus)) { controls(focus); return; }          // (3.8.2) heard already: its controls
             giveSound(focus);
         },
         canHold: function () { return slots.some(Boolean); },
         longOk: function () {
             var s = slots[focus], i = focus, cur = saved >= 0 ? list()[saved] : null, menu = [];
+            if (canCtl(i)) menu.push({ label: T("Video Controls"), icon: "play", run: function () { controls(i); } });
             if (s) menu.push(
                 { label: T("Full Screen"), icon: "tv", run: function () { closeMv(true, i); } },
                 { label: s.vod ? T("Change") : T("Change Channel"), icon: "list", run: function () { pick(i); } },

@@ -11,7 +11,7 @@
     "use strict";
 
     var TV = global.TV, el = TV.el, esc = TV.esc, T = TV.t, D = TV.data;
-    TV.VERSION = "3.8.1";
+    TV.VERSION = "3.8.2";
     // a store's package (TV.STORE): no price nor link to buy elsewhere, the stores' rule
     TV.DONATE = TV.STORE ? "" : "https://aplsuite.com/supporter";     // (2.2.1) the Supporter page (Settings > About, the note now and then), was Ko-fi
     var BASE = [
@@ -302,9 +302,10 @@
         // (2.0) Settings shut (a kids profile, or locked by a code): its page is not drawn behind the tab either
         // (resting on the tab showed a kid the account's e-mail and the playlists)
         TV.$("v-settings").classList.toggle("is-shut", id === "settings" && settingsShut());
+        // (3.8.2) before the page has the focus: one that puts them away (Movies' plot, js/vod.js topAway) had them back over its words
+        TV.$("top").classList.remove("is-hidden");
         if (enter) toView(); else { focusOn = "tabs"; viewOf(id).blur(); }
         paintTabs();
-        TV.$("top").classList.remove("is-hidden");
     }
     /* (2.4.9, #172) a kids profile: Settings is a small page of its own (js/settings.js kidPage: its Home, its colors, its
        cards), unless a grown-up said no on the profile's page. No code for it: nothing of the grown-ups is on it */

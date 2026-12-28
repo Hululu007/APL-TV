@@ -548,9 +548,20 @@
     var retrying = null;          // the stream a retry is already planned for: its other errors of the moment count once
     /* A stream given up: Samsung's player is closed at once, never left open behind the message. A player left in
        error could keep the TV's decoder, and every app failed to play until the TV was restarted (#27). */
+    /* (3.8.2, report 472) a movie or an episode that had been playing here (5 s or more) before it was cut: its file is good.
+       Where it was is kept for whatever opens next, another version or a backup server too: they started from the
+       beginning, or from where this one had been taken up */
+    function ranHere(c) {
+        if (!c || !c.opts || c.opts.live) return false;
+        if (started && goodSince && Date.now() - goodSince > 5000) { c.opts._ran = true; c.opts._cutAt = 0; }
+        if (c.opts._ran && lastTime > 0) c.opts.start = lastTime / 1000;
+        return !!c.opts._ran;
+    }
+    var lostSeek = null;          // a skip the player refused as the connection dropped: where to
     function fail(why) {
         if (cur && cur.failed) return;                         // one message for one stream given up
         if (askAgain(why)) return;
+        ranHere(cur);
         if (cur) cur.failed = true;
         clearTimeout(watchdog); clearTimeout(retryTimer);
         closeAv();
@@ -698,7 +709,14 @@
             return;
         }
         // another address is waiting for this video (a replay's other format): given up at once, the other one is tried
-        if (c.opts && c.opts.quickFail) { TV.log("not playing (" + why + "): its other address next"); fail(why); return; }
+        /* (3.8.2, report 472) unless it had been playing: a skip or a short cut of the network sent the movie to a lesser
+           version, which was then remembered as the good one. The same one first, for 12 s or so */
+        var ran = ranHere(c);
+        if (c.opts && c.opts.quickFail && ran && !/DECOD|FORMAT_UNSUPPORTED|NOT_SUPPORTED|CODEC/i.test(why)) {
+            c.opts._cutAt = c.opts._cutAt || Date.now();
+            ran = Date.now() - c.opts._cutAt < 12000;
+        } else ran = false;
+        if (c.opts && c.opts.quickFail && !ran) { TV.log("not playing (" + why + "): its other address next"); fail(why); return; }
         // (3.1) a file of this device (js/folders.js): no provider counts it, and the device is asked first whether it is still there
         var own = /^media:[^:]+:fd:/.test(c.opts && c.opts._via || ""), held = !own && refusedConn(why) && !(c.opts && c.opts.live) && justLeft(c.url), list;
         c.counted = !own && !!(c.opts && c.opts.live) && !c.opts.waited && !started && (refusedConn(why) || !!c.opts.one) && !!left && left.host === hostOf(c.url) && Date.now() - left.at < 60000;
@@ -719,6 +737,8 @@
             if (cur !== c) return;
             var o = c.opts;
             if (!o.live && lastTime > 0) o.start = lastTime / 1000;
+            if (!o.live && lostSeek && Date.now() - lostSeek.at < 10000) o.start = lostSeek.to;          // (3.8.2) once
+            lostSeek = null;
             /* A portal's stream is asked for again: its link's token was spent or ran out, and reopening it gave "start
                timeout" five times (#36: a channel or an episode stopped, and only changing channel and back played it) */
             if (/^stalker:/.test(o._via || "")) { TV.log("asking the portal for a new link"); play(o._via, o); return; }
@@ -1315,12 +1335,13 @@
         if (h > 0 && (!d || d > h + 30)) return h;
         return d;
     }
+    var movedAt = 0;                                       // (3.8.2) the last skip that was done, js/osd.js placeNow
     function seekTo(sec, ok, fail) {
-        sec = Math.max(0, sec);
+        sec = Math.max(0, sec); lostSeek = null;
         var before = lastTime;
         try {
-            if (useAv) av.seekTo(Math.floor(sec * 1000), function () { tickAt = Date.now(); if (ok) ok(); }, function (e) { TV.log("seek failed " + e); lastTime = before; if (fail) fail(e); });
-            else { video.currentTime = sec; if (ok) setTimeout(ok, 300); }
+            if (useAv) av.seekTo(Math.floor(sec * 1000), function () { tickAt = movedAt = Date.now(); if (ok) ok(); }, function (e) { TV.log("seek failed " + e); lastTime = before; lostSeek = { to: sec, at: Date.now() }; if (fail) fail(e); });
+            else { video.currentTime = sec; if (video.readyState) movedAt = Date.now(); if (ok) setTimeout(ok, 300); }
             lastTime = sec * 1000;
             tickAt = Date.now();
         } catch (e) { TV.log("seek: " + e.message); lastTime = before; if (fail) fail(e); }
@@ -1830,6 +1851,8 @@
 
     TV.player = { stillCounted: stillCounted, known4k: knownUhd,
         hop: hop, looksHop: function (u) { return !!AV0 && (TV.TIZEN || TV.ANDROID) && looksHop(u); },          // (3.0) js/instant.js
+        reopening: function () { return !!cur && (retrying === cur || (!started && !!cur.opts._ran)); },      // (3.8.2) cut while it played, being opened again
+        movedAt: function () { return movedAt; },
         play: play, stop: stop, state: state, pause: pause, resume: resume, toggle: toggle, position: position, duration: duration, seekTo: seekTo,
         // (2.5) js/phonesubs.js: the picture's time (ms) asked now, not the last one the player told
         exact: function () { try { return (useAv ? av.getCurrentTime() : video && mine() ? video.currentTime * 1000 : 0) || lastTime; } catch (e) { return lastTime; } },

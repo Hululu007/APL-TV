@@ -80,7 +80,7 @@ var svcCopy = (function () {
     var fs0 = require("fs"), mf = SVC_DIR + "/meta.json", meta = null;
     try { meta = JSON.parse(fs0.readFileSync(mf, "utf8")); } catch (e) { return null; }
     try {
-        if (!meta.version || meta.bad || vcmp(meta.version, "3.8.1") <= 0) return null;    // the installed version (VERSION below)
+        if (!meta.version || meta.bad || vcmp(meta.version, "3.8.2") <= 0) return null;    // the installed version (VERSION below)
         if ((meta.tries || 0) >= 2) { meta.bad = "did not start twice"; fs0.writeFileSync(mf, JSON.stringify(meta)); return null; }
         meta.tries = (meta.tries || 0) + 1;
         fs0.writeFileSync(mf, JSON.stringify(meta));
@@ -121,7 +121,7 @@ function reqOpts(target, more) {
     return o;
 }
 
-var PORT = 8765, VERSION = "3.8.1";
+var PORT = 8765, VERSION = "3.8.2";
 var IDLE_MS = 15 * 60 * 1000, SESSION_MS = 20 * 60 * 1000;
 var UA = "APL TV/" + VERSION + " (" + (global.APLTV_PLATFORM || "Tizen") + ")";
 
@@ -3780,7 +3780,7 @@ function tsPiece(job) {
 }
 // it can't be kept (any more): what is kept is read to its end
 function tsEnd(r, why) {
-    if (r.stopped) return;
+    if (r.stopped || r.full) return;
     if (r.onFirst && r.rawOk && !r.raw && /^(format|audio)$/.test(why) && r.job && r.job.hls) { rawGo(r, r.job.hls); return; }
     rawStop(r, false);
     tsJobStop(r);
@@ -3788,6 +3788,24 @@ function tsEnd(r, why) {
     if (r.onFirst) { var f = r.onFirst; r.onFirst = null; f(new Error(why)); return; }
     r.err = why;
     log("timeshift: gave up (" + why + ")");
+    tsWake(r);
+}
+/* (3.8.2, #248, reported by Upper2810) "I paused five minutes, the pause hadn't been saved": a 4K channel fills a TV's memory
+   in two minutes, and the oldest pieces went first, which is the very moment of the pause. r.hold: the moment (ms) the app
+   stopped at (POST /ts/hold). Its piece and the ones after it stay: with no room left the channel is let go, and what is
+   kept is read to its end. r.full: the moment it ends at */
+function tsHeld(r) { return !!r.hold && r.segs.length > 1 && r.segs[1].t > r.hold; }
+function tsFull(r) {
+    if (r.full || r.stopped) return;
+    var v = r.raw && r.raw.tracks[0].all, e = v && v[v.length - 1];
+    r.full = e ? Math.round(e.t + e.dur * 1000) : Date.now();
+    r.live = false;
+    clearTimeout(r.again);
+    tsJobStop(r);
+    rawStop(r, false);
+    if (r.segs.length) r.segs[r.segs.length - 1].done = true;
+    try { if (r.rq) r.rq.destroy(); } catch (x) {}
+    log("timeshift: " + Math.round(r.total / 1048576) + " MB, no more room: what was kept since the pause stays, the channel is let go");
     tsWake(r);
 }
 function tsWake(r) { var w = r.waiters; r.waiters = []; w.forEach(function (f) { try { f(); } catch (e) {} }); }
@@ -3848,7 +3866,7 @@ function tsOpen(r, target, hops, insecure) {
     } catch (e) { tsFail(r, e.message); }
 }
 function tsFail(r, why) {
-    if (r.stopped) return;
+    if (r.stopped || r.full) return;
     tsJobStop(r);
     r.live = false;
     /* (2.5.6) refused, and no name known for that server: as VLC, which providers let in (the player may play it with the
@@ -3874,6 +3892,7 @@ function tsFail(r, why) {
     r.again = setTimeout(function () { if (tsRec === r) tsGo(r); }, 2000);
 }
 function tsWrite(r, buf) {
+    if (r.full) return;
     var fs = require("fs"), now = Date.now(), cur = r.segs[r.segs.length - 1];
     if (!cur || cur.done || now - cur.t >= TS_SEG_MS) {
         if (cur) cur.done = true;
@@ -3886,7 +3905,7 @@ function tsWrite(r, buf) {
         if (r.segs.length < 6) { tsFail(r, "disk: " + e.message); return; }
         r.max = Math.max(20 * 1024 * 1024, Math.floor(r.total / 2));
         log("timeshift: memory full at " + Math.round(r.total / 1048576) + " MB, buffer now " + Math.round(r.max / 1048576) + " MB");
-        while (r.segs.length > 2 && r.total > r.max) { var o = r.segs.shift(); r.total -= o.bytes; try { fs.unlinkSync(o.file); } catch (x) {} }
+        while (r.segs.length > 2 && r.total > r.max) { if (tsHeld(r)) { tsFull(r); return; } var o = r.segs.shift(); r.total -= o.bytes; try { fs.unlinkSync(o.file); } catch (x) {} }
         try { fs.appendFileSync(cur.file, buf); } catch (e2) { tsFail(r, "disk: " + e2.message); return; }
     }
     cur.bytes += buf.length; r.total += buf.length;
@@ -3895,6 +3914,7 @@ function tsWrite(r, buf) {
     if (r.retries && now - r.started > 60000) r.retries = 0;
     // the oldest pieces go: 60 min, or 400 MB
     while (r.segs.length > 2 && (r.total > r.max || now - r.segs[0].t > TS_MAX_MS)) {
+        if (tsHeld(r)) { tsFull(r); return; }
         var old = r.segs.shift();
         r.total -= old.bytes;
         try { fs.unlinkSync(old.file); } catch (e) {}
@@ -3910,7 +3930,7 @@ function tsStart(url, most, ua, alt, lang, rawOk, cb) {
     try { fs.mkdirSync(TS_DIR, { recursive: true }); } catch (e) { try { fs.mkdirSync(TS_DIR); } catch (x) {} }   // Node 8: no recursive
     try { fs.readdirSync(TS_DIR).forEach(function (f) { try { fs.unlinkSync(TS_DIR + "/" + f); } catch (e) {} }); } catch (e) {}
     var r = tsRec = { id: newToken(), url: url, segs: [], next: 0, total: 0, max: most > 0 ? Math.min(TS_MAX_BYTES, Math.max(20 * 1024 * 1024, most)) : TS_MAX_BYTES, waiters: [], retries: 0, started: Date.now(), err: "", live: false,
-                      ua: ua, alt: alt, lang: lang, raw: null, rawOk: rawOk, useAlt: false, job: null, stopped: false };
+                      ua: ua, alt: alt, lang: lang, raw: null, rawOk: rawOk, useAlt: false, job: null, stopped: false, hold: 0, full: 0 };
     var done = false;
     r.onFirst = function (err) { if (done) return; done = true; clearTimeout(t); if (err) { if (tsRec === r) tsStop(); cb(err); } else cb(null, r); };
     var t = setTimeout(function () { if (r.onFirst && !(r.raw && rawReady(r, true))) r.onFirst(new Error("timeout")); }, 20000);
@@ -3919,7 +3939,7 @@ function tsStart(url, most, ua, alt, lang, rawOk, cb) {
 }
 function tsInfo(r) {
     if (r.raw) return rawInfo(r);
-    return { id: r.id, hls: 1, live: r.live, err: r.err, max: r.max, from: r.segs.length ? r.segs[0].t : 0, to: Date.now(), bytes: r.total, segs: r.segs.map(function (sg) { return sg.t; }) };
+    return { id: r.id, hls: 1, live: r.live, err: r.err, full: r.full, max: r.max, from: r.segs.length ? r.segs[0].t : 0, to: Date.now(), bytes: r.total, segs: r.segs.map(function (sg) { return sg.t; }) };
 }
 /* ---------- (2.5.7) a kept channel whose pieces can't be one MPEG-TS stream ----------
    fMP4 pieces, or a sound with a playlist of its own (many American channels): "Pause is not available for this channel".
@@ -4142,6 +4162,7 @@ function rawTrim(r) {
     var fs = require("fs"), v = r.raw.tracks[0], a = r.raw.tracks[1], now = Date.now();
     function drop(t) { var x = t.all[t.from++]; r.total -= x.bytes; try { fs.unlinkSync(x.file); } catch (e) {} }
     while (v.all.length - v.from > 4 && (r.total > r.max || now - v.all[v.from].t > TS_MAX_MS)) {
+        if (r.hold && v.all[v.from + 1].t > r.hold) { tsFull(r); return; }          // (3.8.2, #248)
         drop(v);
         while (a && a.all.length - a.from > 4 && a.all[a.from].t + a.all[a.from].dur * 1000 < v.all[v.from].t - 1000) drop(a);
     }
@@ -4149,7 +4170,7 @@ function rawTrim(r) {
 // where it can start: any piece kept but the last two (players want a few ahead of them)
 function rawInfo(r) {
     var v = r.raw.tracks[0], l = v.all.slice(v.from, Math.max(v.from + 1, v.all.length - RAW_EDGE + 1));
-    return { id: r.id, hls: 1, m3u8: 1, live: r.live, err: r.err, max: r.max, from: l.length ? l[0].t : 0, to: Date.now(), bytes: r.total, segs: l.map(function (x) { return x.t; }) };
+    return { id: r.id, hls: 1, m3u8: 1, live: r.live, err: r.err, full: r.full, max: r.max, from: l.length ? l[0].t : 0, to: Date.now(), bytes: r.total, segs: l.map(function (x) { return x.t; }) };
 }
 function rawList(r, t, play, k) {
     var from = play[t.name], l = t.all, first = l[from], to = l.length, td = t.td, out, i;
@@ -4159,7 +4180,7 @@ function rawList(r, t, play, k) {
     if (!play["r" + t.name]) { play["r" + t.name] = 1; to = Math.min(to, from + RAW_EDGE); }
     out = "#EXTM3U\n#EXT-X-VERSION:" + (first.map >= 0 ? 7 : 3) + "\n#EXT-X-TARGETDURATION:" + td + "\n#EXT-X-MEDIA-SEQUENCE:" + from + "\n#EXT-X-DISCONTINUITY-SEQUENCE:" + first.d + "\n#EXT-X-START:TIME-OFFSET=0\n" + rawMapLine(first) + rawTime(first) + first.line.slice(first.bare);
     for (i = from + 1; i < to; i++) out += l[i].line;
-    return out.replace(/((?:^|\n|")p\/[vam]\d+\.\w+)/g, "$1?id=" + r.id) + (r.err && !r.live ? "#EXT-X-ENDLIST\n" : "");
+    return out.replace(/((?:^|\n|")p\/[vam]\d+\.\w+)/g, "$1?id=" + r.id) + ((r.err || r.full) && !r.live ? "#EXT-X-ENDLIST\n" : "");
 }
 function rawServe(req, res, r, path, q) {
     var raw = r.raw, v = raw.tracks[0], a = raw.tracks[1], fs = require("fs"), M3 = "application/vnd.apple.mpegurl", i, j, k, play, at, inf;
@@ -4214,7 +4235,7 @@ function tsStream(req, res, t) {
         var cur = segOf(n);
         if (!cur) {                                            // gone (too old), or not there yet
             if (r.segs.length && r.segs[0].n > n) { n = r.segs[0].n; pos = 0; if (fd !== null) { try { fs.closeSync(fd); } catch (e) {} fd = null; } return pump(); }
-            if (r.err) { try { res.end(); } catch (e) {} return; }
+            if (r.err || r.full) { try { res.end(); } catch (e) {} return; }
             r.waiters.push(pump); return;
         }
         if (fd === null) { try { fd = fs.openSync(cur.file, "r"); } catch (e) { r.waiters.push(pump); return; } }
@@ -4226,7 +4247,7 @@ function tsStream(req, res, t) {
             return;
         }
         if (cur.done && pos >= cur.bytes) { try { fs.closeSync(fd); } catch (e) {} fd = null; n++; pos = 0; return setImmediate(pump); }
-        if (r.err) { try { res.end(); } catch (e) {} return; }
+        if (r.err || r.full) { try { res.end(); } catch (e) {} return; }
         r.waiters.push(pump);                                  // the newest piece: wait for more
     }
     pump();
@@ -6843,6 +6864,14 @@ function handler(req, res) {
         return;
     }
     if (path === "/ts/info") { if (!tsRec || (q.id && q.id !== tsRec.id)) { send(res, 404, { error: "none" }); return; } send(res, 200, tsInfo(tsRec)); return; }
+    // (3.8.2, #248) t: the moment paused at, 0 once it goes on; max: the room a pause may take (automatic timeshift takes less)
+    if (path === "/ts/hold" && req.method === "POST") {
+        if (!tsRec || (q.id && q.id !== tsRec.id)) { send(res, 404, { error: "none" }); return; }
+        tsRec.hold = +q.t || 0;
+        if (+q.max > tsRec.max) tsRec.max = Math.min(TS_MAX_BYTES, +q.max);
+        send(res, 200, tsInfo(tsRec));
+        return;
+    }
     if (path === "/ts/stream.ts") {
         if (!tsRec || (q.id && q.id !== tsRec.id)) { send(res, 404, { error: "none" }); return; }
         tsStream(req, res, +q.t || Date.now());
