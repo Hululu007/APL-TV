@@ -66,6 +66,8 @@
         });
         return out.sort(function (a, b) { return a.name.length - b.name.length; });
     }
+    // (3.8.5, #247) the 4K "TF1 (Résolution Exclus)" is first of its line now: its programmes are TF1's
+    function nameOf(c) { return S.bare(c.cname || c.name); }
     function keyOf(ch) {
         var c = chosen(ch);
         if (c && c.id) return (c.src || ch.src) + "|" + c.id;
@@ -73,7 +75,7 @@
         // the folded name kept on the channel (never saved): S.fold for every channel at every look was the most of the
         // time the guide, the channel lists and Sports spent finding programmes
         var nm = ch.cname || ch.name;
-        if (ch._gn !== nm) { ch._gf = S.fold(nm); ch._gn = nm; }
+        if (ch._gn !== nm) { ch._gf = S.fold(S.bare(nm)); ch._gn = nm; }
         var n = byName[ch.src + "|" + ch._gf];
         return n || (ch.epg ? ch.src + "|" + ch.epg : null);
     }
@@ -90,7 +92,11 @@
         if (first) return first;
         prov = filled(k && progs[k]) || filled(progs["id|" + v.id]);
         fromProv = !!prov;
-        return prov || extra[v.id] || mine[v.id] || null;
+        if (prov || extra[v.id] || mine[v.id]) return prov || extra[v.id] || mine[v.id];
+        // (3.8.5, #247) a line of several versions whose first has no guide (no guide id on the 4K one): another version's
+        for (var i = 0, o; v.variants && i < v.variants.length; i++) if ((o = v.variants[i]).id !== v.id && !o.variants && (o = pick(o))) return o;
+        fromProv = false;
+        return null;
     }
     /* (2.3) A guide an hour or more off (the programme it says at 20:00 is on at 21:00): moved by the hours set on the
        channel (hold OK on it > Guide Time Shift), or else by its playlist's (Settings > the playlist > Guide Time Shift)
@@ -373,8 +379,8 @@
                 Object.keys(guideAll || {}).forEach(function (id) { names[S.fold(guideAll[id])] = id; });
                 chans.forEach(function (c) {
                     if (c.epg && have[c.epg]) return;
-                    var id = names[S.fold(c.cname || c.name)];
-                    if (id) { nameMap[S.fold(c.cname || c.name)] = id; extraIds[id] = 1; }
+                    var fn = S.fold(nameOf(c)), id = names[fn];
+                    if (id) { nameMap[fn] = id; extraIds[id] = 1; }
                 });
                 var more = Object.keys(extraIds).filter(function (id) { return !have[id]; }), moreParts = [];
                 for (var m = 0; m < more.length; m += big ? BATCH : more.length) moreParts.push(more.slice(m, m + (big ? BATCH : more.length)));
@@ -754,7 +760,7 @@
        "#id:" + the id in small letters). A guide whose names differ from the playlist's ("U and GOLD HD" for
        "UK: U&GOLD HD") still has the channel under the same id (#32). Helpers from before only know the names. */
     function asked(c, names, byName) {
-        var k = compact(c.cname || c.name);
+        var k = compact(nameOf(c));
         if (k) { names[k] = 1; (byName[k] = byName[k] || []).push(c); }
         if (c.epg) { var ik = "#id:" + String(c.epg).toLowerCase(); names[ik] = 1; (byName[ik] = byName[ik] || []).push(c); }
     }
@@ -1130,7 +1136,7 @@
     /* (2.5.7, #84) A channel you renamed: its logo is looked for with your name first, then with the provider's. Only the
        provider's was, so a name put right never gave its logo, though Search by Name found it */
     function yourName(c) { return c.orig !== undefined && c.name && c.name !== c.orig ? c.name : ""; }
-    function nameHere(c) { return yourName(c) || c.cname || c.name; }
+    function nameHere(c) { return yourName(c) || nameOf(c); }
     function logoKeys(c) {
         var out = [], yours = yourName(c), id = c.epg ? "#id:" + String(c.epg).toLowerCase() : "", own = compact(c.cname);
         if (id && !yours) out.push(id);

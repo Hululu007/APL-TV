@@ -109,11 +109,12 @@
        whole window (TV.player.FULL), letterboxed inside it. (2.3) Also a phone's browser held sideways for a video. */
     var fitDesk = function () {
         var w = global.innerWidth || 1920, h = global.innerHeight || 1080;
-        var z = Math.round(Math.min(w / 1920, h / 1080) * 1000) / 1000;
+        var bw = TV.VIDEO_W || 1920, bh = Math.round(bw * 9 / 16);          // (3.8.5) a video on a phone: 1440 (fitPhone)
+        var z = Math.round(Math.min(w / bw, h / bh) * 1000) / 1000;
         document.documentElement.style.zoom = String(z);
         /* the page as big as the window: the OLED screen's shift (js/saver.js) moves the body, and a moved body holds
            the page's fixed layers; at 1080 high, a Steam Deck OLED had a black band under every page */
-        var pw = Math.max(1920, Math.round(w / z)), ph = Math.max(1080, Math.round(h / z));
+        var pw = Math.max(bw, Math.round(w / z)), ph = Math.max(bh, Math.round(h / z));
         document.documentElement.style.width = document.body.style.width = pw + "px";
         document.documentElement.style.height = document.body.style.height = ph + "px";
         var F = TV.player && TV.player.FULL;
@@ -155,7 +156,7 @@
     if (TV.PHONE) {
         var vpTag = document.querySelector("meta[name=viewport]"), fitDone = false, lastShape = "", webVideo = false;
         // (2.3) a phone's browser follows the iPhone app's rules (the page's width from the screen's, in points)
-        var IOSLIKE = TV.IOS || TV.WEB;
+        var IOSLIKE = TV.IOS || TV.WEB, bigVideo = false;
         var fitPhone = function () {
             var A = global.APLAndroid, tall = false, sz = [0, 0];
             if (TV.WEB) {
@@ -178,15 +179,20 @@
             var side = IOSLIKE || (!tall && dens > 0), pt = IOSLIKE || !dens ? sz : [sz[0] / dens, sz[1] / dens];
             var compact = (tall && !(TV.WEB && webVideo)) || (side && !box && pt[0] > 0 && pt[1] > 0 && Math.min(pt[0], pt[1]) < 600);
             var bigUp = tall && dens > 0 && Math.min(pt[0], pt[1]) >= 600;
-            var w = !compact ? 1920 : (IOSLIKE || !tall || bigUp) && pt[0] > 0 ? Math.max(700, Math.round(pt[0] * PX_PT)) : 760;
-            var h = compact && sz[0] > 0 ? Math.round(w * sz[1] / sz[0]) : 1080;
+            /* (3.8.5, #251, reported by ahmeddouha44: "in landscape it is like forced small") the player on a phone held sideways:
+               the TV's page of 1920 on a screen 7 cm high made its names 3 mm and its buttons half a finger wide. 1440 there:
+               everything a third bigger, the video itself as before. Multiview and a match's summary keep 1920 */
+            var bigV = box && bigVideo && pt[0] > 0 && pt[1] > 0 && Math.min(pt[0], pt[1]) < 600;
+            TV.VIDEO_W = bigV ? 1440 : 0;
+            var w = !compact ? TV.VIDEO_W || 1920 : (IOSLIKE || !tall || bigUp) && pt[0] > 0 ? Math.max(700, Math.round(pt[0] * PX_PT)) : 760;
+            var h = compact && sz[0] > 0 ? Math.round(w * sz[1] / sz[0]) : bigV ? 810 : 1080;
             /* (iPad 09/12) an iPad held sideways keeps the TV's layout, but its screen is not 16:9 (an iPad mini is 1133 x 744
                points). Told width=1920 and height=1080, iOS kept the 1080 and made the page 1645 wide: the top bar sat off
                centre, the search field and the Settings list went past the right edge and their rows could not be touched.
                Told the width alone, the page is 1920 wide and as tall as the screen's shape makes it (1261 on an iPad mini):
                the pages go on lower, as on a Steam Deck (TV.DESKTOP above). TV.player.FULL stays 1080: a video sideways plays
                in iOS's 16:9 box (videoStage), where the page is 1920 x 1080 again. */
-            var tallTV = !compact && TV.IOS && sz[0] > 0 && sz[1] > 0 ? Math.max(1080, Math.round(1920 * sz[1] / sz[0])) : 0;
+            var tallTV = !compact && !bigV && TV.IOS && sz[0] > 0 && sz[1] > 0 ? Math.max(1080, Math.round(1920 * sz[1] / sz[0])) : 0;
             if (TV.IOS) [document.documentElement, document.body].forEach(function (n) { if (n) n.style.height = tallTV > 1080 ? tallTV + "px" : ""; });
             var F = TV.player && TV.player.FULL;
             if (F) { F[2] = w; F[3] = h; }
@@ -220,10 +226,11 @@
                whose letters are small on screen, and the page's real fields (js/ui.js TV.REAL_TYPE) would have pulled
                the whole page bigger and sideways under the finger */
             var lock = "";
-            if (IOSLIKE && sz[0] > 0) { var sc = (sz[0] / (compact ? w : 1920)).toFixed(6); lock = ", initial-scale=" + sc + ", minimum-scale=" + sc + ", maximum-scale=" + sc; }
+            if (IOSLIKE && sz[0] > 0) { var sc = (sz[0] / w).toFixed(6); lock = ", initial-scale=" + sc + ", minimum-scale=" + sc + ", maximum-scale=" + sc; }
             if (vpTag) vpTag.setAttribute("content", TV.WEB && !compact ? "width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no"
-                : compact ? "width=" + w + lock + ", user-scalable=no" : TV.IOS ? "width=1920" + lock + ", user-scalable=no" : "width=1920, height=1080, user-scalable=no");
+                : compact ? "width=" + w + lock + ", user-scalable=no" : TV.IOS ? "width=" + w + lock + ", user-scalable=no" : "width=" + w + ", height=" + h + ", user-scalable=no");
             document.documentElement.classList.toggle("is-portrait", compact);
+            document.documentElement.classList.toggle("is-bigvid", !!bigV);
             document.documentElement.classList.toggle("is-wide", TV.WIDE);
             document.documentElement.classList.toggle("is-roomy", TV.ROOMY);
             try { A.pageWidth(w); } catch (e) {}
@@ -242,8 +249,10 @@
            and until the screen is back: Multiview opens as the screen is held (js/multiview.js) */
         var upBefore = false, turnedOn = false, freedAt = 0;
         TV.heldRoomy = function () { return TV.ROOMY || (upBefore && (turnedOn || Date.now() - freedAt < 2500)); };
-        TV.videoTurn = function (on, free) {
+        // big: (3.8.5) the player itself, drawn bigger on a phone (fitPhone)
+        TV.videoTurn = function (on, free, big) {
             var A = global.APLAndroid;
+            bigVideo = !!(on && big);
             if (on && !turnedOn) upBefore = TV.heldRoomy();
             if (!on && turnedOn) freedAt = Date.now();
             turnedOn = !!on;

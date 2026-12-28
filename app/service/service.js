@@ -80,7 +80,7 @@ var svcCopy = (function () {
     var fs0 = require("fs"), mf = SVC_DIR + "/meta.json", meta = null;
     try { meta = JSON.parse(fs0.readFileSync(mf, "utf8")); } catch (e) { return null; }
     try {
-        if (!meta.version || meta.bad || vcmp(meta.version, "3.8.4") <= 0) return null;    // the installed version (VERSION below)
+        if (!meta.version || meta.bad || vcmp(meta.version, "3.8.5") <= 0) return null;    // the installed version (VERSION below)
         if ((meta.tries || 0) >= 2) { meta.bad = "did not start twice"; fs0.writeFileSync(mf, JSON.stringify(meta)); return null; }
         meta.tries = (meta.tries || 0) + 1;
         fs0.writeFileSync(mf, JSON.stringify(meta));
@@ -121,7 +121,7 @@ function reqOpts(target, more) {
     return o;
 }
 
-var PORT = 8765, VERSION = "3.8.4";
+var PORT = 8765, VERSION = "3.8.5";
 var IDLE_MS = 15 * 60 * 1000, SESSION_MS = 20 * 60 * 1000;
 var UA = "APL TV/" + VERSION + " (" + (global.APLTV_PLATFORM || "Tizen") + ")";
 
@@ -1746,7 +1746,8 @@ function hlsText(target, ua, cb) {
         if (res.statusCode >= 400) { res.resume(); cb(res.statusCode, "", url); return; }
         var list = [], n = 0, over = false;
         function end() { if (over) return; over = true; cb(res.statusCode, Buffer.concat(list).toString("utf8"), url); }
-        res.on("data", function (c) { n += c.length; list.push(c); if (n > 2000000) { end(); try { res.destroy(); } catch (e) {} } });
+        // (3.8.5) not a playlist (a channel's own stream): let go at its first bytes
+        res.on("data", function (c) { var no = !n && !/^[\s\uFEFF]*#EXTM3U/.test(c.toString("utf8", 0, 64)); n += c.length; list.push(c); if (no || n > 2000000) { end(); try { res.destroy(); } catch (e) {} } });
         res.on("end", end); res.on("error", end); res.on("close", end);
     });
 }
@@ -1765,20 +1766,23 @@ function hlsLast(target, ua, depth, add, cb) {
     });
 }
 function hlsWhy(target, names, cb) {
-    var i = 0, tried = [];
+    var i = 0, tried = [], said = "";
+    // (3.8.5) for the log, never the addresses: who has parameters
+    function note(piece, q) { if (!said) said = "playlist " + (q ? "with" : "without") + " parameters, pieces " + (queryOf(piece) ? "with" : "without"); }
     (function next() {
-        if (i >= names.length) { cb({ ua: null, add: false, tried: tried }); return; }
+        if (i >= names.length) { cb({ ua: null, add: false, tried: tried, said: said }); return; }
         var ua = names[i++];
         hlsLast(target, ua, 0, false, function (status, piece, q, add) {
             // the playlist itself does not come (a channel off the air, a name refused): not for here
             if (!piece) { tried.push([ua, "playlist " + (status || "no answer")]); cb({ ua: null, add: false, tried: tried }); return; }
+            note(piece, q);
             whoAsk(add ? withQuery(piece, q) : piece, ua, 0, false, function (s, why) {
                 tried.push([ua, s || why]);
-                if (s >= 200 && s < 300) { cb({ ua: ua, add: add, tried: tried }); return; }
+                if (s >= 200 && s < 300) { cb({ ua: ua, add: add, tried: tried, said: said }); return; }
                 if (add || withQuery(piece, q) === piece) { setTimeout(next, 300); return; }
                 whoAsk(withQuery(piece, q), ua, 0, false, function (s2, why2) {
                     tried.push([ua, (s2 || why2) + " with its playlist's token"]);
-                    if (s2 >= 200 && s2 < 300) cb({ ua: ua, add: true, tried: tried }); else setTimeout(next, 300);
+                    if (s2 >= 200 && s2 < 300) cb({ ua: ua, add: true, tried: tried, said: said }); else setTimeout(next, 300);
                 });
             });
         });
@@ -1941,7 +1945,7 @@ function nvSend(o, u, host, port, list, at, cb, hops) {
    or a file is passed on as it comes, its range included (seeking). Local requests only. */
 var pxHeaders = {};
 /* The address keeps the file's own name (index.m3u8, 0001.ts): a TV's player knows HLS by it */
-function pxName(u) { var n = String(u).split(/[?#]/)[0].split("/").pop().replace(/[^A-Za-z0-9._-]/g, "").slice(-60); return n || "x"; }
+function pxName(u) { var n = String(u).split(/[?#]/)[0].split("/").pop().split("&")[0].replace(/[^A-Za-z0-9._-]/g, "").slice(-60); return n || "x"; }
 function pxPath(u, h, q) { return "/px/f/" + pxName(u) + "?h=" + encodeURIComponent(h) + (q ? "&q=1" : "") + "&u=" + encodeURIComponent(u); }
 /* (3.8.3, #246) a provider whose playlist has a token in its address and whose pieces are written without it, though its
    server wants it there too: an address of the playlist without any query takes the playlist's own */
@@ -3808,11 +3812,43 @@ function hlsIndex(job, force) {
 var TS_DIR = (global.APLTV_TMP || "/tmp") + "/apltv-ts", TS_SEG_MS = 4000, TS_MAX_MS = 60 * 60 * 1000, TS_MAX_BYTES = global.APLTV_TS_MAX || 400 * 1024 * 1024;
 var tsRec = null;             // { id, url, segs: [{ n, t, bytes, file, done }], total, rq, res, err, waiters, retries, started }
 function tsFile(n) { return TS_DIR + "/s" + n + ".ts"; }
+/* (3.8.5, #248, a report of Upper2810) A Samsung stopped this service while a 4K channel was paused, its memory just filled.
+   The pieces are files: they were still there when it started again 6 seconds later, and the app, told "none", went back to
+   live. What is kept is written beside them (their numbers and times, no address), and read back by the service started
+   again when the app asks for that same copy (tsBack): it is read to its end, as one that is full. */
+function tsList() { return TS_DIR + "/kept.json"; }
+function tsNoted(r) {
+    if (r.raw || r.stopped) return;
+    try { require("fs").writeFileSync(tsList(), JSON.stringify({ id: r.id, hold: r.hold, full: r.full, segs: r.segs.map(function (s) { return [s.n, s.t]; }) })); } catch (e) {}
+}
+function tsBack(id) {
+    var fs = require("fs"), j = null, segs = [], total = 0, end = 0, r;
+    if (tsRec || !id) return false;
+    try { j = JSON.parse(fs.readFileSync(tsList(), "utf8")); } catch (e) {}
+    if (!j || j.id !== id || !Array.isArray(j.segs)) return false;
+    j.segs.forEach(function (s) {
+        var st = null;
+        try { st = fs.statSync(tsFile(s[0])); } catch (e) {}
+        if (!st || !st.size) return;
+        segs.push({ n: s[0], t: s[1], bytes: st.size, done: true, file: tsFile(s[0]) });
+        total += st.size; end = Math.max(s[1] + 1000, st.mtime.getTime());
+    });
+    if (!segs.length) return false;
+    r = tsRec = { id: id, url: "", segs: segs, next: segs[segs.length - 1].n + 1, total: total, max: total, waiters: [], retries: 0, started: Date.now(), err: "", live: false,
+                  raw: null, job: null, stopped: false, hold: j.hold || 0, full: j.full || end, back: 1 };
+    log("timeshift: this service was stopped, the " + Math.round(total / 1048576) + " MB kept before are read back");
+    return true;
+}
+// the one the app speaks of, read back when this service has just started again
+function tsMine(id) { if (!tsRec) tsBack(id); return !!tsRec && (!id || id === tsRec.id); }
+function tsSweep() { var fs = require("fs"); try { fs.readdirSync(TS_DIR).forEach(function (f) { try { fs.unlinkSync(TS_DIR + "/" + f); } catch (e) {} }); } catch (e) {} }
 function tsStop() {
     var r = tsRec;
     tsRec = null;
-    if (!r) return;
+    // (3.8.5) what a stopped service had kept stayed in the screen's memory until the next pause
+    if (!r) { tsSweep(); return; }
     r.stopped = true;
+    try { require("fs").unlinkSync(tsList()); } catch (e) {}
     try { if (r.rq) r.rq.destroy(); } catch (e) {}
     tsJobStop(r);
     rawStop(r, true);
@@ -3873,6 +3909,7 @@ function tsFull(r) {
     rawStop(r, false);
     if (r.segs.length) r.segs[r.segs.length - 1].done = true;
     try { if (r.rq) r.rq.destroy(); } catch (x) {}
+    tsNoted(r);
     log("timeshift: " + Math.round(r.total / 1048576) + " MB, no more room: what was kept since the pause stays, the channel is let go");
     tsWake(r);
 }
@@ -3967,6 +4004,7 @@ function tsWrite(r, buf) {
         cur = { n: r.next++, t: now, bytes: 0, done: false };
         cur.file = tsFile(cur.n);
         r.segs.push(cur);
+        tsNoted(r);
     }
     try { fs.appendFileSync(cur.file, buf); } catch (e) {
         // the screen's memory is full: the buffer gets smaller (the oldest half goes), and goes on
@@ -3996,7 +4034,7 @@ function tsStart(url, most, ua, alt, lang, rawOk, cb) {
     tsStop();
     var fs = require("fs");
     try { fs.mkdirSync(TS_DIR, { recursive: true }); } catch (e) { try { fs.mkdirSync(TS_DIR); } catch (x) {} }   // Node 8: no recursive
-    try { fs.readdirSync(TS_DIR).forEach(function (f) { try { fs.unlinkSync(TS_DIR + "/" + f); } catch (e) {} }); } catch (e) {}
+    tsSweep();
     var r = tsRec = { id: newToken(), url: url, segs: [], next: 0, total: 0, max: most > 0 ? Math.min(TS_MAX_BYTES, Math.max(20 * 1024 * 1024, most)) : TS_MAX_BYTES, waiters: [], retries: 0, started: Date.now(), err: "", live: false,
                       ua: ua, alt: alt, lang: lang, raw: null, rawOk: rawOk, useAlt: false, job: null, stopped: false, hold: 0, full: 0 };
     var done = false;
@@ -4007,7 +4045,7 @@ function tsStart(url, most, ua, alt, lang, rawOk, cb) {
 }
 function tsInfo(r) {
     if (r.raw) return rawInfo(r);
-    return { id: r.id, hls: 1, live: r.live, err: r.err, full: r.full, max: r.max, from: r.segs.length ? r.segs[0].t : 0, to: Date.now(), bytes: r.total, segs: r.segs.map(function (sg) { return sg.t; }) };
+    return { id: r.id, hls: 1, live: r.live, err: r.err, full: r.full, back: r.back, max: r.max, from: r.segs.length ? r.segs[0].t : 0, to: Date.now(), bytes: r.total, segs: r.segs.map(function (sg) { return sg.t; }) };
 }
 /* ---------- (2.5.7) a kept channel whose pieces can't be one MPEG-TS stream ----------
    fMP4 pieces, or a sound with a playlist of its own (many American channels): "Pause is not available for this channel".
@@ -6970,17 +7008,18 @@ function handler(req, res) {
         });
         return;
     }
-    if (path === "/ts/info") { if (!tsRec || (q.id && q.id !== tsRec.id)) { send(res, 404, { error: "none" }); return; } send(res, 200, tsInfo(tsRec)); return; }
+    if (path === "/ts/info") { if (!tsMine(q.id)) { send(res, 404, { error: "none" }); return; } send(res, 200, tsInfo(tsRec)); return; }
     // (3.8.2, #248) t: the moment paused at, 0 once it goes on; max: the room a pause may take (automatic timeshift takes less)
     if (path === "/ts/hold" && req.method === "POST") {
-        if (!tsRec || (q.id && q.id !== tsRec.id)) { send(res, 404, { error: "none" }); return; }
+        if (!tsMine(q.id)) { send(res, 404, { error: "none" }); return; }
         tsRec.hold = +q.t || 0;
         if (+q.max > tsRec.max) tsRec.max = Math.min(TS_MAX_BYTES, +q.max);
+        tsNoted(tsRec);
         send(res, 200, tsInfo(tsRec));
         return;
     }
     if (path === "/ts/stream.ts") {
-        if (!tsRec || (q.id && q.id !== tsRec.id)) { send(res, 404, { error: "none" }); return; }
+        if (!tsMine(q.id)) { send(res, 404, { error: "none" }); return; }
         tsStream(req, res, +q.t || Date.now());
         return;
     }
@@ -7133,7 +7172,7 @@ function handler(req, res) {
             var b = null;
             try { b = JSON.parse(body); } catch (e) {}
             if (!b || !/^https?:\/\//i.test(b.url || "") || !Array.isArray(b.names)) { send(res, 400, { error: "bad request" }); return; }
-            hlsWhy(String(b.url), b.names.slice(0, 6).map(function (n) { return String(n || "").replace(/[\r\n]/g, " ").slice(0, 200); }), function (r) { send(res, 200, r); });
+            hlsWhy(String(b.url), b.names.slice(0, 8).map(function (n) { return String(n || "").replace(/[\r\n]/g, " ").slice(0, 200); }), function (r) { send(res, 200, r); });
         });
         return;
     }

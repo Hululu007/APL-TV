@@ -25,15 +25,41 @@
         HU: "hu", BG: "bg", CZ: "cs", SK: "sk", UA: "uk", MT: "mt", IL: "he", MY: "ms", ID: "id", PH: "tl", TH: "th"
     };
     var ADULT = /\b(xxx|adult[eos]*|porn\w*|\+ ?18|18 ?\+|hot ?club|for adults|erotic\w*|erotik\w*|erwachsene[nr]?|sex\w*)\b/i;
+    /* (3.8.5, Knikt/APL-TV#249) The language a category's own words say, when no mark does: "Documentaires", "Comédie". Only
+       words one language has; English ones say nothing (every provider writes "Kids", "Action"), nor do the ones two share. */
+    var WORDS = {
+        fr: "documentaires?|comedie|drames?|policiers?|epouvante|horreur|guerre|jeunesse|enfants?|famille|dessins?|animes? en francais|emissions?|francais|francaise?s|nouveautes?|spectacles?|aventures?|histoire|animaux|telerealite|quebecois|vf|vff|vfq|vostfr|noel|fantastique|epoque|dernieres?|ajouts?",
+        es: "documentales?|peliculas?|estrenos?|castellano|latino|navidad|dibujos|deportes|accion|ciencia ficcion",
+        pt: "documentarios?|filmes|lancamentos?|dublados?|legendados?|desenhos?|acao|criancas|nacionais|faroeste",
+        de: "komodien?|dokumentation(?:en)?|dokus?|kinder|kinderfilme|krimis?|kriegsfilme?|neuheiten|weihnachten|deutsche?r?|abenteuer|liebesfilme|zeichentrick|familienfilme",
+        it: "commedi[ae]|documentari|bambini|azione|natale|italian[oi]|cartoni|gialli?|novita|avventura|orrore",
+        pl: "dokumentalne|komedie|dzieci|przygodowe|wojenne|swiateczne|polskie|bajki|nowosci|akcja",
+        tr: "belgesel(?:ler)?|komedi|aile|cocuk|aksiyon|yerli|gerilim|savas|diziler|filmler|yeni"
+    }, wordRes = null;
+    function wordLang(name) {
+        var s = String(name || "");
+        if (/[\u0600-\u06ff]/.test(s)) return /[\u067e\u0686\u0698\u06af]/.test(s) ? "fa" : "ar";
+        if (/[\u3040-\u30ff]/.test(s)) return "ja";
+        if (/[\uac00-\ud7af]/.test(s)) return "ko";
+        if (/[\u3400-\u9fff]/.test(s)) return "zh";
+        if (/[\u0400-\u04ff]/.test(s)) return "ru";
+        if (/[\u0370-\u03ff]/.test(s)) return "el";
+        if (!wordRes) { wordRes = {}; for (var l in WORDS) wordRes[l] = new RegExp("(?:^|[^a-z0-9])(?:" + WORDS[l] + ")(?![a-z0-9])"); }
+        s = TV.smart.fold(s);
+        for (var k in wordRes) if (wordRes[k].test(s)) return k;
+        return "";
+    }
     // "##### FRANCE #####", "✦●✦| GENERAL FHD |✦●✦", "UK| ✦●✦ KIDS ✦●✦": a title between rows of signs, not a channel
-    var SEPARATOR = /^[\s#=*\-_~•●◆★☆▶►|.✦✧✪✶❖◇◈♦■□▪━═─]{3,}.*[#=*\-_~•●◆★☆◀◄|.✦✧✪✶❖◇◈♦■□▪━═─]{3,}\s*$|^[#=*\-_~]{4,}/;
+    var SEPARATOR = /^[\s#=*\-_~•●◆★☆▶►▼|.✦✧✪✶❖◇◈♦■□▪━═─▀▄█▌▐░▒▓▬]{3,}.*[#=*\-_~•●◆★☆◀◄▼|.✦✧✪✶❖◇◈♦■□▪━═─▀▄█▌▐░▒▓▬]{3,}\s*$|^[#=*\-_~]{4,}|^▼.*▼\s*$/;
     var DECOR = /[★☆●◆■□▶►◀◄♦♥♠♣✪✦✧⭐🔥⚽🎬📺🎥🇫🇷]|[☀-➿]|[\ud83c-\ud83e][\udc00-\udfff]/g;
-    var QUALITY = /\b(UHD|4K|2160P?|FHD|1080P?|HD|720P?|SD|576P?|480P?|HEVC|H\.?265|H\.?264|HDR|50FPS|60FPS|LOW|HQ|RAW|BACKUP)\b(?:\+(?!\w))?/gi;              // (3.8.1) "FHD+" whole; "HD+1" keeps its +1, the channel an hour later
+    var QUALITY = /\b(UHD|4K|2160P?|FHD|1080P?|HD|720P?|SD|576P?|480P?|HEVC|H\.?265|H\.?264|HDR|50FPS|60FPS|LOW|HQ|RAW|BACKUP)\b(?:\++(?!\w))?/gi;              // (3.8.1) "FHD+" whole (3.8.5: "FHD++" too); "HD+1" keeps its +1, the channel an hour later
     /* (3.8.1, Knikt/APL-TV#247, thanks yoannbertheau89100-lgtm) What else a provider adds to a version of a channel: "CANAL+
        SPORT HD BKP", "FHD+ (Resolution Exclusive)", "BOX OFFICE DOLBY FHD". One channel with the others (its key); its name
-       keeps the words, for who shows every version */
+       keeps the words, for who shows every version. (3.8.5, from the 5,771 names of that playlist) "TF1 4K HDR (Résolution
+       Exclus)", "M6 4K (EXCLUS)", "CANAL+ FHD (DOUBLE AUDIO)", "MY SPORTS 1 FHD (MULTI AUDIO)", "BEIN SPORTS 1 HD (50 FPS)",
+       "FHD++ (Trés haute résolution)" too. Not "(LIVE ONLY)" nor "(EAST)": those can be channels of their own */
     var SPARE = /\b(?:BKP|BCKP|BKUP|BACK-?UP)\b/i;
-    var VERSION = /\b(?:BKP|BCKP|BKUP|BACK-?UP|LQ|DOLBY(?: (?:AUDIO|VISION|ATMOS|DIGITAL))?(?: PLUS)?)\b\+?|[\[(] ?(?:(?:RESOLUTION|EXCLUSIVE|EXCLUSIF|QUALITY|BITRATE|HIGH|LOW|MAX) ?)+[\])]/gi;
+    var VERSION = /\b(?:BKP|BCKP|BKUP|BACK-?UP|LQ|DOLBY(?: (?:AUDIO|VISION|ATMOS|DIGITAL))?(?: PLUS)?|(?:DOUBLE|DUAL|MULTI)[ -]AUDIO|[2-6][05] FPS)\b\+?|[\[(] ?(?:(?:R[EÉ]SOLUTION|EXCLU(?:S|SIVE|SIF|SIVO|SIVA)?|TR[EÈÉ]S|HAUTE|CHA[IÎ]NE|QUALIT(?:Y|[EÉ])|BITRATE|HIGH|LOW|MAX|(?:DOUBLE|DUAL|MULTI)[ -]?AUDIO|[2-6][05] ?FPS) ?)+[\])]/gi;
 
     var PRIMARY = { fr: ["FR", "FRA", "FRANCE"], it: ["IT", "ITA", "ITALIA", "ITALY"], pt: TV.langKey === "pt-pt" ? ["PT", "POR", "PORTUGAL"] : ["BR", "BRA", "BRASIL", "BRAZIL"], de: ["DE", "GER", "DEU", "DEUTSCHLAND", "GERMANY"], tr: ["TR", "TUR", "TURKIYE", "TURKEY"], en: ["UK", "GB", "US", "USA", "EN", "ENG"] };
     /* "SOUTH AFRICA" -> "South Africa"; short words (TV, HD, TNT, C+) stay as they are */
@@ -170,7 +196,7 @@
     TV.smart = {
         isAdult: function (s) { return ADULT.test(String(s || "")); },
         groupName: groupName,
-        isSeparator: function (s) { s = String(s || "").trim(); return SEPARATOR.test(s) || SEPARATOR.test(s.replace(/^[A-Z]{2,4}\s*\|\s*/, "")); },
+        isSeparator: function (s) { s = String(s || "").trim(); return SEPARATOR.test(s) || SEPARATOR.test(s.replace(/^\|?\s*[A-Z]{2,4}\s*\|\s*/, "")); },
 
         category: function (name) {
             var t = readTag(name), rest = t.rest, tag = t.tag, lang = t.lang, group = t.group, m, w = null;
@@ -216,7 +242,10 @@
             var key = flat(base.replace(VERSION, " ")) || flat(base) || flat(s) || String(name || "").replace(/\s+/g, "").toLowerCase();          // (a channel called "HD+" or "4K": its whole name)
             return { name: base || s || name, quality: q, key: (t.lang || "") + ":" + key, tag: t.tag, lang: t.lang };
         },
-        letters: flat,
+        letters: flat, wordLang: wordLang,
+        // (3.8.5, #247) "TF1 (Résolution Exclus)", "CANAL+ DOLBY DIGITAL": the channel's own name, for the guides, the logos and Sports
+        bare: function (name) { var s = String(name || ""); VERSION.lastIndex = 0; return VERSION.test(s) ? cleanSpaces(s.replace(VERSION, " ")) || s : s; },
+        land: function (tag) { return GROUP_OF[tag] || tag || ""; },          // (3.8.5, #247) one country, one code: "|USA| ESPN 4K" and "|US| ESPN HD"
         qualityRank: function (q) { return { "4K": 4, FHD: 3, HD: 2, SD: 1 }[q] || 0; },
         /* (3.8.1, #247) To sort the versions of a channel: the best quality this screen plays first; of one quality, the plain
            one, then "FHD+ (Exclusive)" or "DOLBY FHD", then the spare copy ("FHD BKP"). The names are read for two of one quality only */

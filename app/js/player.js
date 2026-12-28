@@ -668,37 +668,82 @@
     /* (3.8.3, #246) An HLS stream that doesn't start: its playlist can come and its pieces be refused (HTTP 500 to a TV's own
        player), because they are written without the token its address has, or given to some players only. The helper asks for
        one (service.js hlsWhy). A name: kept for that server. The token: the stream goes through the helper, which puts it on
-       every piece, at once from then on for that server's streams with a token. Once per video; nothing found: as before */
+       every piece, at once from then on for that server's streams with a token. Once per video; nothing found: as before.
+       (3.8.5, #246 again: "it still doesn't send the parameters") The helper asked under its own name and got pieces with their
+       token, where the screen's player, under another name, had been given a playlist without them: "it is something else", and
+       it stopped there. The pieces that come to the helper and not to the player: the whole stream goes through the helper.
+       A name found that the player itself doesn't get through with: the same. A browser's name is tried too, and an address
+       that doesn't say it is a playlist (a list's "…/play/123") when nothing of that server has played yet.
+       Kept for the server (hlsAdd): 1 the token, 2 all of it through the helper, 4 its channels' addresses without .m3u8 too,
+       8 it has played so (a channel off the air doesn't make it forgotten) */
+    var HLS_NAMES = ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Lavf/60.16.100"];
+    // servers whose channels have played in the player itself (kept): they are not sent through the helper on a doubt
+    var noWhole = {}, plain0 = null;
+    function plainMap() { return plain0 || (plain0 = TV.load("livePlain", {}) || {}); }
+    function playedPlain(url) { return !!plainMap()[hostOf(url)]; }
+    // the name the screen's own player gives when none is chosen (APLPlayer.swift; a TV: its browser's)
+    function ownName(known) { return known || (TV.IOS ? "APL TV (iOS)" : TV.TIZEN || TV.WEBOS ? String(global.navigator.userAgent || "") : ""); }
+    function hasPlayed(o) {
+        if (o._add) { var m = +(TV.load("hlsAdd", {}) || {})[hostOf(o._add)] || 0; if (m && !(m & 8)) keepAdd(o._add, m | 8); }
+        else if (cur && o.live && /^https?:/i.test(cur.url) && !/^(127\.0\.0\.1|localhost)(:|$)/.test(hostOf(cur.url)) && !playedPlain(cur.url)) {
+            var p = plainMap(), k = Object.keys(p);
+            if (k.length > 60) delete p[k[0]];
+            p[hostOf(cur.url)] = 1; TV.save("livePlain", p);
+        }
+    }
+    // (a server that has played: at the third failure only, one more connection counts on an account for one screen)
+    function bareLive(url, opts) { return !!opts.live && !saysKind(url) && (!playedPlain(url) || (opts._bare = (opts._bare || 0) + 1) > 2); }
+    function maybeWhole(why, url) { return !/NOT_SUPPORTED|UNSUPPORTED|CODEC|DECOD|DRM/i.test(why) && !(noWhole[hostOf(url)] > Date.now()); }
     function piecesWhy(why, url, opts, my, go, soft) {
         if (opts._pieces === "asking" && cur && cur.token === my) { if (!soft) opts._piecesGo = go; return true; }           // the same failure said again: once, with the answer
-        if (started || opts._pieces || opts._add || opts.small || !TV.helper || !TV.helper.hlsWhy || !TV.helper.relay || (adaptiveKind(url) !== "m3u8" && !opts._adaptive) ||
+        if (opts._pieces === "named" && cur && cur.token === my && !started && maybeWhole(why, url)) {
+            opts._pieces = true;
+            TV.log("not under that name either for the player itself: the whole stream through the helper");
+            wholeOpen(url, opts);
+            return true;
+        }
+        if (started || opts._pieces || opts._add || opts.small || !TV.helper || !TV.helper.hlsWhy || !TV.helper.relay || (adaptiveKind(url) !== "m3u8" && !opts._adaptive && !bareLive(url, opts)) ||
             !/^https?:\/\//i.test(url) || /^(127\.0\.0\.1|localhost)(:|$)/.test(hostOf(url)) || /^stalker:/.test(opts._via || "") || /^(NOT_SUPPORTED|UHD_BLOCKED|CODECS)/.test(why) || !TV.helper.hlsReady()) return false;
         opts._pieces = "asking"; opts._piecesGo = go;
-        var known = TV.vidUaFor(url), names = [known, ""].concat(TV.playerNames()).filter(function (n, i, l) { return l.indexOf(n) === i; });
+        var known = TV.vidUaFor(url), own = ownName(known), names = [own, ""].concat(TV.playerNames(), HLS_NAMES).filter(function (n, i, l) { return l.indexOf(n) === i; });
         if (!soft) { clearTimeout(watchdog); emit("onBuffering", true); }          // (soft: the player still tries by itself)
         function back() { var g = opts._piecesGo; opts._piecesGo = null; opts._pieces = true; return g; }
         setTimeout(function () { if (opts._pieces !== "asking") return; var go = back(); if (cur && cur.token === my && !started && go) go(); }, 12000);
         TV.helper.hlsWhy(url, names).then(function (r) {
             var go = back();
             if (!cur || cur.token !== my || started) return;
-            TV.log("its playlist comes, its pieces: " + (r.tried || []).map(function (x) { return (x[0] || "APL TV").split("/")[0] + " " + x[1]; }).join(", "));
-            if (r.ua === null || r.ua === undefined || (r.ua === known && !r.add)) { if (go) go(); return; }        // the pieces come: it is something else
+            TV.log("the helper asks for its playlist and a piece: " + (r.tried || []).map(function (x) { return (x[0] || "APL TV").split("/")[0] + " " + x[1]; }).join(", ") + (r.said ? " (" + r.said + ")" : ""));
+            if (r.ua === null || r.ua === undefined) { if (go) go(); return; }
+            if ((r.ua === own || (TV.IOS && !r.ua)) && !r.add) {
+                if (!maybeWhole(why, url) || (r.ua === own && playedPlain(url))) { if (go) go(); return; }                 // the pieces come: it is something else
+                TV.log("the pieces come to the helper, not to the player: the whole stream through the helper");
+                if (r.ua !== known) TV.keepVidUa(url, r.ua);                         // the name it was just let in under
+                wholeOpen(url, opts);
+                return;
+            }
             if (r.ua !== known) TV.keepVidUa(url, r.ua);
-            if (!r.add) { open(url, opts, true); return; }
-            keepAdd(url, true);
+            if (!r.add) { opts._pieces = "named"; open(url, opts, true); return; }
+            keepAdd(url, 1 | (adaptiveKind(url) === "m3u8" ? 0 : 4));
             addOpen(url, opts, true);
         }, function () { var go = back(); if (cur && cur.token === my && go) go(); });
         return true;
     }
-    function wantsAdd(url) { return adaptiveKind(url) === "m3u8" && /^https?:\/\/[^?#]+\?/i.test(url) && !!(TV.load("hlsAdd", {}) || {})[hostOf(url)]; }
+    function wholeOpen(url, opts) { keepAdd(url, 2 | (adaptiveKind(url) === "m3u8" ? 0 : 4)); addOpen(url, opts, true); }
+    // what is kept for this address's server: 0 (nothing), or 1, 2, 4 together (above)
+    function wantsAdd(url, live) {
+        var m = /^https?:/i.test(url) ? +(TV.load("hlsAdd", {}) || {})[hostOf(url)] || 0 : 0;
+        if (!m) return 0;
+        if (adaptiveKind(url) === "m3u8") return !(m & 2) && !/^[^?#]+\?/.test(url) ? 0 : m;
+        return live && (m & 4) && !saysKind(url) ? m : 0;
+    }
     function keepAdd(url, on) {
         var m = TV.load("hlsAdd", {}) || {}, h = hostOf(url), k = Object.keys(m);
-        if (!h || !!m[h] === !!on) return;
-        if (on) { if (k.length > 60) delete m[k[0]]; m[h] = 1; } else delete m[h];
+        if (!h || (+m[h] || 0) === (+on || 0)) return;
+        if (on) { if (k.length > 60) delete m[k[0]]; m[h] = +on; } else delete m[h];
         TV.save("hlsAdd", m);
     }
     function addOpen(url, opts, again) {
-        var my = ++token, ua = TV.vidUaFor(url);
+        var my = ++token, ua = TV.vidUaFor(url), mode = wantsAdd(url, opts.live) || 1;
         clearTimeout(watchdog); clearTimeout(retryTimer);
         closeAv();
         cur = { url: url, opts: opts, token: my };
@@ -706,10 +751,12 @@
         TV.helper.relay(url, "hls-" + fp(hostOf(url) + ua), ua ? { "User-Agent": ua } : {}).then(function (a) {
             if (!cur || cur.token !== my) return;
             opts._add = url;
-            TV.log("this server's pieces want the token of their playlist's address: through the helper");
-            open(a + "&q=1", opts, again);
+            TV.log(mode & 1 ? "this server's pieces want the token of their playlist's address: through the helper" : "this server's stream goes through the helper");
+            open(relayName(a, mode), opts, again);
         }, function (e) { if (cur && cur.token === my) { TV.log("the helper's relay: " + e.message); open(url, opts, again); } });
     }
+    // the helper's address: named .m3u8, a TV's player knows a playlist by it; q=1: the token on each piece
+    function relayName(a, mode) { return a.replace(/(\/px\/f\/)([^?]*)\?/, function (all, p, n) { return p + (/\.m3u8$/i.test(n) ? n : "live.m3u8") + "?"; }) + (mode & 1 ? "&q=1" : ""); }
     var refusedAll = {};
     function tryNames(why, url, opts, my) {
         var h = hostOf(url), R = TV.helper && TV.helper.who;
@@ -759,9 +806,9 @@
             return;
         }
         // (3.8.3, #246) the same for a stream whose token the helper puts on its pieces
-        if (c.opts && c.opts._add && c.url !== c.opts._add && !started) {
+        if (c.opts && c.opts._add && c.url !== c.opts._add && !started && !((TV.load("hlsAdd", {}) || {})[hostOf(c.opts._add)] & 8)) {
             var plain = c.opts._add;
-            c.opts._add = null; keepAdd(plain, false);
+            c.opts._add = null; keepAdd(plain, 0); noWhole[hostOf(plain)] = Date.now() + 600000;
             TV.log("the stream through the helper did not play (" + why + "): back to the stream as it is");
             open(plain, c.opts, true);
             return;
@@ -996,6 +1043,7 @@
     /* (3.0) How long a start took, in the log: the link asked, then the player */
     function startLog() {
         var o = cur && cur.opts, now = Date.now();
+        if (o) hasPlayed(o);
         if (!o || !o._t0) return;
         TV.log("start: picture after " + (now - o._t0) + " ms" + (o._t1 ? " (its link " + (o._t1 - o._t0) + (o._early ? ", ready before OK" : "") + ", the player " + (now - o._t1) + ")" : ""));
         if (o._again) { o._again = false; TV.instant.spoil(o._via); }          // the new one plays: that server's links do not wait
@@ -1090,7 +1138,7 @@
             return;
         }
         if (cantHere(url, opts)) return;                       // (2.5, #148) its file read before
-        if (wantsAdd(url) && TV.helper && TV.helper.relay && !opts.small) { addOpen(url, opts, false); return; }      // (3.8.3, #246)
+        if (wantsAdd(url, opts.live) && TV.helper && TV.helper.relay && !opts.small) { addOpen(url, opts, false); return; }      // (3.8.3, #246)
         // a link already seen keeping its smallest picture (#54): straight to the helper's copy with the best one
         if (useAv && bestOf[url]) { opts._best = true; opts._orig = url; open(bestOf[url], opts, false); return; }
         if (bestFirst(url, opts, false)) return;               // (2.5, #134) or seen so on this screen before
@@ -1224,6 +1272,16 @@
             }, 1000);
         }
         var openedAt = Date.now(), slow = false;
+        /* (3.8.5, #246) an iPhone says nothing of the pieces it is refused: 25 s before the failure is known. A server that has
+           never played here is looked at after 12 s, while the player goes on; not when its channel is an MPEG-TS stream the
+           helper is reading (/ios/ping says so): that would be a second connection */
+        if (TV.IOS && opts.live && !opts.small && !opts._pieces && !opts._add && !playedPlain(url) && /^https?:/i.test(url) && (adaptiveKind(url) === "m3u8" || !saysKind(url)))
+            setTimeout(function () {
+                if (!cur || cur.token !== my || started || opts._pieces) return;
+                TV.fetchText("http://127.0.0.1:8775/ios/ping", { timeout: 2000 }).then(function (t) {
+                    if (cur && cur.token === my && !started && !opts._pieces && !(JSON.parse(t) || {}).live) piecesWhy("no picture after 12 s", url, opts, my, null, true);
+                }).then(null, function () {});
+            }, 12000);
         watchdog = setTimeout(function late() {
             if (cur && cur.token === my && !started) {
                 var good = TV.MSE_PLAYER && !useAv && !opts.live && !opts.quickFail && video && video.readyState >= 1;
@@ -1954,7 +2012,7 @@
 
     TV.player = {
         // (3.8.3, #246) an address for another player of the page (js/multiview.js): the helper's when this server wants the token on the pieces
-        address: function (url) { return wantsAdd(url) && TV.helper && TV.helper.relay ? TV.helper.relay(url, "hls-" + fp(hostOf(url) + TV.vidUaFor(url)), TV.vidUaFor(url) ? { "User-Agent": TV.vidUaFor(url) } : {}).then(function (a) { return a + "&q=1"; }, function () { return url; }) : null; },
+        address: function (url) { var add = wantsAdd(url, true); return add && TV.helper && TV.helper.relay ? TV.helper.relay(url, "hls-" + fp(hostOf(url) + TV.vidUaFor(url)), TV.vidUaFor(url) ? { "User-Agent": TV.vidUaFor(url) } : {}).then(function (a) { return relayName(a, add); }, function () { return url; }) : null; },
         stillCounted: stillCounted, known4k: knownUhd,
         hop: hop, looksHop: function (u) { return !!AV0 && (TV.TIZEN || TV.ANDROID) && looksHop(u); },          // (3.0) js/instant.js
         reopening: function () { return !!cur && (retrying === cur || (!started && !!cur.opts._ran)); },      // (3.8.2) cut while it played, being opened again

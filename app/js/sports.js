@@ -1355,7 +1355,7 @@
     }
     // A channel's name for the comparison: no quality, no spaces ("LIGUE1+ 2 FHD" = "Ligue 1+ 2")
     var QUALITY = / (uhd|fhd|hd|sd|4k|8k|hevc|h265|h264|50fps|60fps|1080p|720p|raw|vip|backup|direct|live|tv)(?= |$)/g;
-    function tvKey(name) { return (" " + S.fold(name || "") + " ").replace(QUALITY, " ").replace(/ /g, ""); }
+    function tvKey(name) { return (" " + S.fold(S.bare(name)) + " ").replace(QUALITY, " ").replace(/ /g, ""); }
 
     /* Who has the rights where you live (2026-27), for the matches no guide reaches yet: the network and its
        channels in your lists. A name ending in * stands for all its channels (beIN SPORTS 1, 2, 3, MAX 4…). The
@@ -1448,7 +1448,7 @@
                     "Apple TV": "MLS*|APPLE TV*", "ESPN Deportes": "ESPN DEPORTES", TUDN: "TUDN*", UniMas: "UNIMAS", Univision: "UNIVISION*", "TNT": "TNT|TNT SPORTS*", truTV: "TRUTV" };
     // a channel's name as a network's: no country tag nor quality, "sports" as "sport", no spaces ("beinsport1")
     function bcKey(name) {
-        var f = (" " + S.fold(name || "") + " ").replace(QUALITY, " ").replace(/ (\d+)(?=[a-z])/g, " $1 ");
+        var f = (" " + S.fold(S.bare(name)) + " ").replace(QUALITY, " ").replace(/ (\d+)(?=[a-z])/g, " $1 ");
         f = f.replace(/(\S) ([a-z]{2}) +$/, "$1 ").replace(/ sports /g, " sport ");
         return f.replace(/ /g, "");
     }

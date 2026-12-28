@@ -242,7 +242,7 @@
     function openOsd(m) {
         if (!root) build();
         byTurn = !!turning; turning = false;
-        if (TV.PHONE && TV.videoTurn) TV.videoTurn(true, byTurn);   // (2.0) a video plays sideways on a phone (js/core.js)
+        if (TV.PHONE && TV.videoTurn) TV.videoTurn(true, byTurn, true);   // (2.0) a video plays sideways on a phone (js/core.js)
         mode = m; open = true; openedAt = Date.now(); lastPos = -1; moves = 0;
         zone = m === "live" ? "live" : "track"; iconIndex = 0; tabIndex = 0; unfolded = false;
         streamQ = null; qFor = null; qAsked = false;
@@ -1692,10 +1692,32 @@
                     if (my.wantPause) { my.wantPause = false; my.at = tsNow(); my.paused = true; my.pausedAt = Date.now(); TV.player.pause(); stateBox.classList.remove("is-on"); drawLive(); show(0); }
                 },
                 over: function () { if (tsh !== my || !tsDone(15000)) return false; setTimeout(function () { if (tsh === my) tsKeptEnd(); }, 0); return true; },
-                onError: function () { if (tsh !== my) return false; tsLost(); return true; }
+                onError: function () { if (tsh !== my) return false; tsGone(my); return true; }
             });
             drawLive(); show(0);
-        }, function () { if (tsh === my) tsLost(); });
+        }, function () { tsGone(my); });
+    }
+    /* (3.8.5, #248, asked by Upper2810: "it exited pause and went back to live on its own") The helper says nothing: the TV
+       stopped it, short of memory. It starts again in a few seconds and what it kept is still there (service.js tsBack): it is
+       asked 4 times before that is given up; paused, the channel stays paused all along */
+    function tsGone(my) {
+        if (tsh !== my || my.asking) return;
+        var n = 0, at = my.paused ? my.at : tsNow(), known = my.goneAt && Date.now() - my.goneAt < 60000;
+        if ((my.auto && !tsBehind()) || (known && !my.paused)) { tsLost(); return; }
+        my.asking = true; my.goneAt = Date.now();
+        (function ask() {
+            TV.helper.tsInfo(my.id).then(function (i) {
+                if (tsh !== my) return;
+                my.asking = false; my.cut = true;
+                my.from = i.from || my.from; my.segs = i.segs || my.segs; my.full = i.full || 0;
+                tsNote("the helper is back, and what it kept (" + Math.round((i.bytes || 0) / 1048576) + " MB)");
+                // (what the player still had went on meanwhile: from where it is)
+                if (my.paused) drawLive(); else tsPlayFrom(TV.player.state() === "PLAYING" ? Math.max(at, tsNow()) : at, false);
+            }, function () {
+                if (tsh !== my) return;
+                if (++n < 4) setTimeout(function () { if (tsh === my) ask(); }, 2500); else { my.asking = false; tsLost(); }
+            });
+        })();
     }
     /* (2.5.7) This channel can't be kept (DRM, a provider that refuses a second reading): the player itself pauses, as long
        as its own buffer and the provider let it: a minute, then Play goes back to live. The provider's replay, when it has
@@ -1769,13 +1791,15 @@
     }
     function tsResume() {
         if (!tsh || tsh.busy || !tsh.paused) return;
+        // (3.8.5) nothing is left of the pause: the provider's replay at that moment when it keeps one, else live, and it is said
+        if (tsh.lost) { if (!tsReplayAt(tsh.at)) { TV.toast(T("The paused channel was lost: back to live.")); tsFresh(); } return; }
         if (tsh.hold) {                                            // (tsHold) the player's own pause: it goes on, or live again after a minute
             if (Date.now() - tsh.pausedAt > TS_HOLD) { tsLive(); return; }
             tsh = null; TV.player.resume(); drawLive(); show();
             return;
         }
         // a short pause: the same stream goes on (the service waited for it); a long one: opened again where it was
-        if (tsh.start !== null && tsh.pos0 !== null && Date.now() - tsh.pausedAt < 60000) {
+        if (!tsh.cut && tsh.start !== null && tsh.pos0 !== null && Date.now() - tsh.pausedAt < 60000) {
             var pos = TV.player.position() * 1000;
             tsh.start = tsh.at; tsh.pos0 = pos; tsh.paused = false;
             TV.log("timeshift: goes on after " + Math.round((Date.now() - tsh.pausedAt) / 1000) + " s of pause");
@@ -1795,8 +1819,9 @@
                 if (tsReplayAt(at)) return;
                 TV.toast(T("The start of the pause could not be kept: it goes on a little later."), true);
             }
+            my.cut = false;
             tsPlayFrom(at, false);
-        }, function () { if (tsh === my) tsLost(); });
+        }, function () { tsGone(my); });
     }
     /* (3.8.2, #248) What a pause kept has an end when the memory was full: is it near (ms)? There, the provider's replay takes
        over at that moment when it has one, else the channel is live again, and it is said */
@@ -1889,6 +1914,8 @@
             tsLive();
             return;
         }
+        // (3.8.5, #248) paused: it stays so, nobody may be there; what comes next is chosen when it goes on (tsResume)
+        if (tsh.paused && !tsh.busy) { tsh.lost = true; tsNote("what the pause kept is lost, still paused"); drawLive(); return; }
         TV.toast(T("The paused channel was lost: back to live."));
         tsLive();
     }
@@ -1896,10 +1923,10 @@
         // (tsHold) the channel was opened again under the pause (its connection was lost): it is live
         if (tsh && tsh.hold && !tsh.busy && TV.player.state() === "PLAYING") { tsh = null; drawLive(); return; }
         if (tsDone(1500)) { tsKeptEnd(); return; }
-        if (!tsh || !tsh.id || ++tsPoll % (tsBehind() ? 3 : 10)) return;
+        if (!tsh || !tsh.id || tsh.lost || tsh.asking || ++tsPoll % (tsBehind() ? 3 : 10)) return;
         var my = tsh;
         TV.helper.tsInfo(my.id).then(function (i) { if (tsh === my) { my.from = i.from || my.from; my.segs = i.segs || my.segs; if ((i.full || 0) !== (my.full || 0)) { my.full = i.full || 0; if (my.full) tsNote("full, " + Math.round((i.bytes || 0) / 1048576) + " MB kept"); drawLive(); } if (i.err && !i.live) TV.log("timeshift: " + i.err); } },
-                                     function () { if (tsh === my) tsLost(); });
+                                     function () { tsGone(my); });
     }
     /* (2.5) the kept copy as the system's seek bar sees it (ms since 1970): from when it holds to now, the place shown */
     function tsWindow() {

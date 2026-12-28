@@ -410,7 +410,7 @@
             document.body.classList.remove("has-mvw");
             osdBack();
             TV.player.hold(null);
-            if (TV.PHONE && TV.videoTurn && TV.osd.isOpen()) TV.videoTurn(true);
+            if (TV.PHONE && TV.videoTurn && TV.osd.isOpen()) TV.videoTurn(true, false, true);
         }
         if (now || !lively()) gone(); else move(1, 0, OUT, gone);
     }

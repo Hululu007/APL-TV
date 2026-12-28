@@ -122,11 +122,13 @@
         return null;
     }
     /* never an empty channel: a rule that finds fewer than 6 titles of its own is not offered */
-    function viable(def) { var p = pools(def); return !!p && enough(def, p); }
+    /* (3.8.5, #249) nor one in another language, when your playlists have enough in yours: it is not offered on this profile */
+    function viable(def) { var p = pools(def); return !!p && !(def.auto && p.other && D.speaksHere()) && enough(def, p); }
 
     /* ---------- the pools: a way to find the n-th title, without ever making the list ---------- */
     var spaceMemo = { m: null, by: {} };
-    // near (3.1): your language's categories and the ones that say none, when they have enough; a channel of before keeps them all
+    // near (3.1): your language's categories, then the ones that say none, when they have enough; a channel of before keeps them all
+    // (3.8.5, #249) the ones made by themselves too (Comedy, Family, Saturday Night Movie…): an English profile had them in French
     function space(kind, g, kidMode, near) {
         var cat = D.catalog(), key = kind + "|" + g + "|" + (kidMode ? "k" + TV.profiles.kidAge() : "") + "|" + (TV.pref("showAdult") ? "a" : "") + (near ? "|n" : "");
         if (spaceMemo.m !== cat) spaceMemo = { m: cat, by: {} };
@@ -136,15 +138,15 @@
             var age = TV.profiles.kidAge();
             ["x:kids", "x:age"].forEach(function (gid) { var l = D.itemsIn(kind, "g:" + gid + age); if (l && l.length) arrays.push(l); });
         } else if (part) {
-            var ours = [], nOurs = 0;
+            var ours = [[], [], []], many = [0, 0, 0], least = near && D.speaksHere() ? 12 : 60;
             part.cats.forEach(function (c) {
                 if (c.off || (c.adult && !adult) || (re && !re.test((c.name || "") + " " + (c.raw || "")))) return;
                 var a = part.byCat[c.id];
                 if (!a || !a.length) return;
                 arrays.push(a);
-                if (near && (!c.lang || c.lang === "multi" || c.lang === TV.lang)) { ours.push(a); nOurs += a.length; }
+                if (near) { var t = D.catSpeaks(c); ours[t].push(a); many[t] += a.length; }
             });
-            if (nOurs >= 60) arrays = ours;
+            if (near && many[0]) arrays = many[2] >= least ? ours[2] : many[2] + many[1] >= least ? ours[2].concat(ours[1]) : arrays;
         }
         var cum = [], n = 0;
         arrays.forEach(function (a) { n += a.length; cum.push(n); });
@@ -179,6 +181,7 @@
             if (got.s.length) o.s = listPool(got.s);
             o.story = got.all || got.m.concat(got.s);
             if (got.lanes) o.lanes = got.lanes;
+            o.few = got.few; o.other = got.other;
         } else if (def.src === "uni") {
             var u = TV.universes && TV.universes.fresh() ? (TV.universes.available() || []).filter(function (x) { return x.u.id === def.uni; })[0] : null;
             // (3.1) the catalog was refreshed and its universes are being found again: the ones of before, never an empty channel
@@ -193,8 +196,8 @@
             var arr = cat.movies.byCat[def.cat] || [];
             if (arr.length) o.m = listPool(arr);
         } else {
-            if (def.k.indexOf("m") >= 0) { var a = space("movies", def.g || "", kid, def.v >= 2); if (a.n) o.m = a; }
-            if (def.k.indexOf("s") >= 0) { var b = space("series", def.g || "", kid, def.v >= 2); if (b.n) o.s = b; }
+            if (def.k.indexOf("m") >= 0) { var a = space("movies", def.g || "", kid, def.v >= 2 || def.auto); if (a.n) o.m = a; }
+            if (def.k.indexOf("s") >= 0) { var b = space("series", def.g || "", kid, def.v >= 2 || def.auto); if (b.n) o.s = b; }
         }
         return o.m || o.s ? o : null;
     }
@@ -215,7 +218,7 @@
     function enough(def, p) {
         // (3.1) a list is counted: yours has one title or more; a theme's 12 movies, or 4 series (they have episodes)
         if (def.v >= 2 && p.story && !p.single) {
-            var need = def.src === "theme" ? 12 : 1, sum = 0;
+            var need = def.src === "theme" ? (p.few ? 5 : 12) : 1, sum = 0;
             for (var j = 0; j < p.story.length && sum < need; j++) if (allowed(p.story[j], def, false)) sum += p.story[j].kind === "series" ? 3 : 1;
             return sum >= need;
         }

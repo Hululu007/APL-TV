@@ -1083,7 +1083,7 @@
     var PICS = { logo: 1, poster: 1, backdrop: 1 };
     // (2.3) an M3U's tvg-shift ("+1", "-2", "1.5"): the hours its guide is off, -12 to +12; nothing when 0
     function shiftHours(v) { var h = parseFloat(v); return h && h >= -12 && h <= 12 ? h : undefined; }
-    var KEYS = 3;               // (3.8.1, #247; 3: 3.8.4) how the channels' keys are made (js/smart.js): saved with another number, they are made again
+    var KEYS = 4;               // (3.8.1, #247; 3: 3.8.4; 4: 3.8.5) how the channels' keys are made (js/smart.js): saved with another number, they are made again
     function pack(part, kind, srcId) {
         var list = kind === "live" ? part.chans : part.items, idx = {}, F = FIELDS[kind], cut = srcId.length + 1, dirs = [], dirIdx = {};
         part.cats.forEach(function (c, i) { idx[c.id] = i; });
@@ -1177,7 +1177,8 @@
     function unpack(p, kind, srcId) {
         if (!p || !p.packed) return p;
         var list = p.rows.map(unrow(p, kind, srcId));
-        if (kind === "live" && p.k !== KEYS) list.forEach(function (c) { S.rekey(c); });
+        // (3.8.5: and a title line that was taken for a channel, "▀▄ FR ▀▄ CINEMA ▄▀▄", goes)
+        if (kind === "live" && p.k !== KEYS) list = list.filter(function (c) { if (S.isSeparator(c.raw || c.name)) return false; S.rekey(c); return true; });
         return kind === "live" ? { cats: p.cats, chans: list } : { cats: p.cats, items: list };
     }
     // rows read into list in slices of about 15 ms, each row let go once read
@@ -2048,9 +2049,9 @@
     function twins(a, b) {
         if (a.src !== b.src) return false;
         if (a.epg && b.epg && String(a.epg).toLowerCase() === String(b.epg).toLowerCase()) return true;
-        var ta = catOf(a).tag, tb = catOf(b).tag;
+        var ta = S.land(catOf(a).tag), tb = S.land(catOf(b).tag);
         if (ta && ta === tb) return true;                       // (first: reading 40,000 names again took a TV a second)
-        ta = (a.raw && S.channel(a.raw).tag) || ta; tb = (b.raw && S.channel(b.raw).tag) || tb;
+        ta = S.land(a.raw && S.channel(a.raw).tag) || ta; tb = S.land(b.raw && S.channel(b.raw).tag) || tb;
         return !!ta && ta === tb;
     }
     function channelsIn(catId) {
@@ -3374,10 +3375,11 @@
     /* The version you chose on a title's page (4K, VOSTFR, another provider…) is the one shown and played next time */
     function versionPrefs() { return TV.load("prefVersion", {}) || {}; }
     function prefKey(x) { return (x.kind === "series" ? "s:" : "m:") + vkOf(x); }
-    function preferVersion(x) {
+    // (3.8.5, #250) from: the addon's copy it was chosen on, whose year may differ
+    function preferVersion(x, from) {
         var p = versionPrefs(), keys = Object.keys(p);
         if (keys.length > 3000) keys.slice(0, keys.length - 3000).forEach(function (k) { delete p[k]; });
-        delete p[prefKey(x)]; p[prefKey(x)] = x.id;
+        [x, from].forEach(function (y) { if (y) { delete p[prefKey(y)]; p[prefKey(y)] = x.id; } });
         TV.save("prefVersion", p);
         groupCache = {};
     }
@@ -3424,7 +3426,11 @@
     /* (2.5.8) A title opened from an addon's catalog that a playlist has too: the playlist's copy, so Play starts it (the
        addons' streams stay in Versions). Not when you chose an addon's stream for it, or began it from the addon */
     function ownCopy(it) {
-        if (!it || !merged || addonsFirst() || !fromAddon(it)) return it;
+        if (!it || !merged || !fromAddon(it)) return it;
+        // (3.8.5, #250) the playlist's copy you chose in Versions, whatever was begun from the addon before
+        var part = merged[it.kind === "series" ? "series" : "movies"], yours = part && part.byId.get(versionPrefs()[prefKey(it)]);
+        if (yours && !fromAddon(yours) && !isHidden(yours) && !(it.kind !== "series" && TV.stremio && TV.stremio.prefers(it.url))) return yours;
+        if (addonsFirst()) return it;
         var all = versionsOf(it), own = all.filter(function (x) { return !fromAddon(x); }), r = resumes()[it.id];
         if (!own.length) return it;
         if (all.indexOf(it) < 0) all = all.concat([it]);
@@ -3453,6 +3459,37 @@
     }
     // (3.0, #209) a copy of another language's category (neither yours, nor MULTI, nor one that says none)
     function foreign(x) { var l = catOf(x).lang; return !!l && l !== "multi" && l !== TV.lang; }
+    /* (3.8.5, #249) The language of a category: its mark, else its words, else what most of its playlist is in ("" when
+       nothing says so). A playlist all in French whose "Action" and "Sport" bear no mark filled an English profile's channels. */
+    var spoken = { m: null, cat: {}, src: {}, here: null };
+    function spokenOf() { if (spoken.m !== merged) spoken = { m: merged, cat: {}, src: {}, here: null }; return spoken; }
+    function saidLang(c) { return c.lang || S.wordLang((c.name || "") + " " + (c.raw || "")); }
+    function eachCat(f) { if (merged) ["movies", "series"].forEach(function (k) { if (merged[k]) merged[k].cats.forEach(function (c) { var n = (merged[k].byCat[c.id] || []).length; if (n && !c.media) f(c, n); }); }); }
+    function mainLang(src) {
+        var P = spokenOf();
+        if (P.src[src] !== undefined) return P.src[src];
+        var by = {}, all = 0, known = 0, best = "";
+        eachCat(function (c, n) { if (String(c.id).indexOf(src + ":")) return; var l = saidLang(c); all += n; if (l) { known += n; by[l] = (by[l] || 0) + n; } });
+        for (var l in by) if (!best || by[l] > by[best]) best = l;
+        return (P.src[src] = best && known >= all * 0.3 && by[best] >= known * 0.6 ? best : "");
+    }
+    // 2: yours, or MULTI; 1: nothing says which; 0: another one
+    function catSpeaks(c) {
+        var P = spokenOf(), k = c.id || "", l = P.cat[k];
+        if (l === undefined) l = P.cat[k] = saidLang(c) || (k ? mainLang(String(k).split(":")[0]) : "");
+        return !l ? 1 : l === "multi" || l === TV.lang ? 2 : 0;
+    }
+    // a title: its own mark first ("FR - Zidane" in "Sport"), when its category has none
+    function speaks(x) {
+        var c = catOf(x), l = c.lang ? "" : S.title(x.name || "").lang;
+        return l ? (l === "multi" || l === TV.lang ? 2 : 0) : catSpeaks(c);
+    }
+    // whether your playlists have a real share of titles in your language (300, and one in twenty)
+    function speaksHere() {
+        var P = spokenOf(), all = 0, mine = 0;
+        if (P.here === null) { eachCat(function (c, n) { all += n; if (catSpeaks(c) === 2) mine += n; }); P.here = mine >= 300 && mine >= all * 0.05; }
+        return P.here;
+    }
     // what played and what did not when Play went from one version to the next by itself (js/detail.js play)
     function workedMemo() { return TV.load("verWorked", {}) || {}; }
     function versionWorked(item, okId, badIds) {
@@ -4153,6 +4190,18 @@
         return all.filter(function (x) { return vkNow(x) === vk && (adult || !catOf(x).adult) && (!hid || !isHidden(x)); });
     }
 
+    /* (3.8.5, #250) The playlists' copies of a title opened on an addon's: under its name there or in your language (names),
+       of the same year, a year apart (each site counts from another release) or of no year said */
+    function playlistCopies(it, names) {
+        var y = +it.year || 0, out = [];
+        [it.title || it.name].concat(names || []).forEach(function (n) {
+            if (n) (y ? [y, y - 1, y + 1, ""] : [""]).forEach(function (yy) {
+                versionsOf({ kind: it.kind, title: n, year: yy }).forEach(function (x) { if (!fromAddon(x) && out.indexOf(x) < 0) out.push(x); });
+            });
+        });
+        return out;
+    }
+
     function searchRun(q, limit) {
         q = S.fold(q);
         if (!q || !merged) return { live: [], movies: [], series: [] };
@@ -4282,7 +4331,7 @@
             }
             return "";
         },
-        accountEnded: accountEnded, sources: sources, ownInfo: ownInfo, foreign: foreign, addSource: addSource, changeFile: changeFile, removeSource: removeSource, updateSource: updateSource, normServer: normServer, xtreamFromUrl: xtreamFromUrl,
+        accountEnded: accountEnded, sources: sources, ownInfo: ownInfo, foreign: foreign, speaks: speaks, catSpeaks: catSpeaks, speaksHere: speaksHere, addSource: addSource, changeFile: changeFile, removeSource: removeSource, updateSource: updateSource, normServer: normServer, xtreamFromUrl: xtreamFromUrl,
         servers: servers, serverInUse: baseOf, useServer: useServer, urlAgain: urlAgain,
         forProfile: forProfile, profileSrcs: profileSrcsHere, setProfileSrcs: setProfileSrcs,          // (2.4, #119)
         setSkip: setSkip, loadSource: loadSource, busy: function () { return busyN > 0; }, onBusy: function (fn) { busyFns.push(fn); }, finished: finished, start: start, refresh: refresh, prefold: prefold, nextChars: nextChars, perfFlush: perfFlush, big: function () { return Object.keys(cats).some(function (k) { return big(cats[k]); }); }, loadingOf: function (id) { return loading[id] || null; }, catalogOf: function (id) { return cats[id] || null; }, readSaved: readSaved, onChange: onChange, rebuild: rebuild, xAuth: xAuth, regroup: function () { groupCache = {}; },
@@ -4304,7 +4353,7 @@
         buildThemes: buildThemes, checkTheme: checkTheme, themesOn: themesOn, catNameHidden: catNameHidden,
         searchMore: searchMore, cappedOf: cappedOf,           // (2.4.2) a playlist bigger than this device holds
         nextPage: nextPage,                                   // (3.6, #226) an addon's catalog, page after page
-        itemsIn: itemsIn, versionsOf: versionsOf, ownCopy: ownCopy, reRank: function () { groupCache = {}; fire("hidden"); }, vodUrl: vodUrl, vodInfo: vodInfo, seriesInfo: seriesInfo, search: search,
+        itemsIn: itemsIn, versionsOf: versionsOf, playlistCopies: playlistCopies, ownCopy: ownCopy, reRank: function () { groupCache = {}; fire("hidden"); }, vodUrl: vodUrl, vodInfo: vodInfo, seriesInfo: seriesInfo, search: search,
         xApi: xApi, parseM3U: parseM3U, pack: pack, unpack: unpack, findTitles: findTitles, titleIndex: titleIndex, genreItems: genreItems, listLate: function (kind, gid) { return !!late["genre|" + kind + ":" + gid]; }, addVirtual: addVirtual, keepVirtual: keepVirtual,
         genreReady: function (kind, gid) { return !!genreLists[kind + ":" + gid]; }, topReady: function (kind) { return !!topLists[kind]; }, topAll: function (kind) { return topLists[kind] || []; }
     };

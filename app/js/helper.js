@@ -703,14 +703,14 @@
             return call("/px/hd", { method: "POST", body: JSON.stringify({ id: id, headers: headers || {} }), timeout: 5000 }).then(function (r) {
                 if (r.status === 404) { var n = new Error("helper too old"); n.old = true; throw n; }
                 if (r.status !== 200) throw new Error("relay: HTTP " + r.status);
-                var name = String(url).split(/[?#]/)[0].split("/").pop().replace(/[^A-Za-z0-9._-]/g, "").slice(-60) || "x";     // index.m3u8: HLS to the player
+                var name = String(url).split(/[?#]/)[0].split("/").pop().split("&")[0].replace(/[^A-Za-z0-9._-]/g, "").slice(-60) || "x";     // index.m3u8: HLS to the player (3.8.5: not a login, "…/&username=…")
                 return hosts()[baseIndex] + "/px/f/" + name + "?h=" + encodeURIComponent(id) + "&u=" + encodeURIComponent(url);
             });
         },
         /* #54: the address of a master playlist with its best picture only, its sound kept (the helper's /hls/best);
            checked once it answers a playlist, a helper from before 1.4.17 does not (e.old) */
         best: function (url) {
-            var name = String(url).split(/[?#]/)[0].split("/").pop().replace(/[^A-Za-z0-9._-]/g, "").slice(-60) || "x.m3u8";
+            var name = String(url).split(/[?#]/)[0].split("/").pop().split("&")[0].replace(/[^A-Za-z0-9._-]/g, "").slice(-60) || "x.m3u8";
             if (!/\.m3u8$/i.test(name)) name += ".m3u8";         // (2.5, #134) a relinker's address that answered HLS: the player knows it by its name
             var path = "/hls/best/" + name + "?u=" + encodeURIComponent(url);
             return call(path, { timeout: 8000 }).then(function (r) {
@@ -724,7 +724,7 @@
         mpa: function (url) {
             var m = /^(\d+)\.(\d+)\.(\d+)/.exec(helperV || ""), n = m ? +m[1] * 10000 + +m[2] * 100 + +m[3] : 0;
             if (n < 20402 || helperOld) return "";
-            var name = String(url).split(/[?#]/)[0].split("/").pop().replace(/[^A-Za-z0-9._-]/g, "").slice(-60) || "live";
+            var name = String(url).split(/[?#]/)[0].split("/").pop().split("&")[0].replace(/[^A-Za-z0-9._-]/g, "").slice(-60) || "live";
             if (!/\.ts$/i.test(name)) name += ".ts";            // a TV's player knows MPEG-TS by its name
             return hosts()[baseIndex] + "/mpa/f/" + name + "?u=" + encodeURIComponent(url);
         },
