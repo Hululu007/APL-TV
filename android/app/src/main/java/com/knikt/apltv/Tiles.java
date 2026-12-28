@@ -67,11 +67,12 @@ final class Tiles {
         DefaultLoadControl load = new DefaultLoadControl.Builder().setBufferDurationsMs(8000, 20000, 2000, 4000).setTargetBufferBytes(16 << 20).build();
         // (2.4.2) the main player's renderers: MP2 and Dolby sound with our own decoders where the device has none (or a silent one)
         ExoPlayer p = new ExoPlayer.Builder(act, new Player.SyncedRenderers(act).setEnableDecoderFallback(true))
-            .setMediaSourceFactory(new TsSounds(null).with(new DefaultMediaSourceFactory(http, ex), http))       // (3.5, #152) not the description for the blind
+            .setMediaSourceFactory(new TsSounds(null).with(new DefaultMediaSourceFactory(http, ex), http).setLoadErrorHandlingPolicy(new Tls.Policy()))       // (3.5, #152) not the description for the blind
             .setLoadControl(load)
             .build();
         p.addListener(new androidx.media3.common.Player.Listener() {
             @Override public void onPlayerError(PlaybackException e) {
+                if (url[i] != null && exo[i] != null && Tls.letIn(act, e, Player.urlOf(e, url[i]))) { exo[i].prepare(); return; }       // (3.8.3, #221)
                 event(i, e.getErrorCodeName() + (e.getCause() != null ? " " + e.getCause().getClass().getSimpleName() : ""));
             }
         });

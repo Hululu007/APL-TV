@@ -48,8 +48,10 @@
         var fam = this.fam || (this.fam = global.getComputedStyle(this.el).fontFamily || "sans-serif"),
             room = (this.room || 286) - (x.icon ? 34 : 0) - (x.tag ? 26 + wide(x.tag, "700 16px " + fam) : 0) - (x.count ? 14 + wide(String(x.count), "500 18px " + fam) : 0),
             long = wide(x.name, "600 23px " + fam) * big() > room;
-        return el("div", "lrow" + (long ? " is-long" : ""), (x.icon ? "<span class='lrow__ico'>" + TV.icon(x.icon, 22) + "</span>" : "") + (x.tag ? "<span class='lrow__flag'>" + esc(x.tag) + "</span>" : "") +
+        var line = el("div", "lrow" + (long ? " is-long" : ""), (x.icon ? "<span class='lrow__ico'>" + TV.icon(x.icon, 22) + "</span>" : "") + (x.tag ? "<span class='lrow__flag'>" + esc(x.tag) + "</span>" : "") +
             "<span class='lrow__label catcol__t'>" + esc(x.name) + "</span>" + (x.act ? "" : x.count ? "<span class='lrow__n'>" + x.count + "</span>" : ""));
+        if (x.id === "own" || x.id === "store" || x.id === "together") line.setAttribute("data-tip", x.id);          // (3.8.3) js/tips.js
+        return line;
     };
     CatCol.prototype.show = function (yes) {
         this.shown = yes; this.el.style.display = yes ? "" : "none";

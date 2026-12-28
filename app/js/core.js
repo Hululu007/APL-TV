@@ -531,7 +531,7 @@
     })();
     /* (2.0) Profiles: these are kept for each profile ("resume@p2"); the first profile ("main") keeps the names it
        always had, so nothing moves for a screen with one profile */
-    var PER_KEY = { resume: 1, resumeForgot: 1, mylist: 1, likes: 1, recent: 1, favs: 1, subDelay: 1, subOS: 1, reminders: 1, recentSearches: 1, lastWatch: 1, trakt: 1, traktSeen: 1, traktMore: 1, learnWords: 1, tickets: 1, impSeen: 1, chanVol: 1, waiting: 1, feels: 1, podcasts: 1, showTrailers: 1 };          // (2.6) js/learn.js: the words kept; js/showtime.js: the tickets; js/imports.js: ticks brought     // (2.3) traktMore: js/trakt.js titles
+    var PER_KEY = { resume: 1, resumeForgot: 1, mylist: 1, likes: 1, recent: 1, favs: 1, subDelay: 1, subOS: 1, reminders: 1, recentSearches: 1, lastWatch: 1, tips: 1, trakt: 1, traktSeen: 1, traktMore: 1, learnWords: 1, tickets: 1, impSeen: 1, chanVol: 1, waiting: 1, feels: 1, podcasts: 1, showTrailers: 1, simkl: 1, simklLib: 1, ownLove: 1 };          // (2.6) js/learn.js: the words kept; js/showtime.js: the tickets; js/imports.js: ticks brought     // (2.3) traktMore: js/trakt.js titles
     var profileId = "main";
     try { profileId = JSON.parse(global.localStorage.getItem(PFX + "profileNow")) || "main"; } catch (e) {}
     function sk(key) { return PER_KEY[key] && profileId !== "main" ? key + "@" + profileId : key; }
@@ -594,6 +594,7 @@
     DEFAULTS.catsPlace = "top";                     // (3.6, #223) js/catcol.js: the categories of Live TV and the Guide, a row at the top or a column on the left
     DEFAULTS.liveLook = "row";                      // (3.6.2, #239) js/live.js: its channels in one row under the program, or a wall of large pictures ("grid")
     DEFAULTS.liveKeep = true;                       // (2.4.9, #177) the channel goes on behind the list of channels
+    DEFAULTS.tips = true;                           // (3.8.3) js/tips.js: a feature named when you come near it
     DEFAULTS.opinions = "on";                       // (3.0) js/opinions.js: on, "react" (only the reactions) or "off"
     DEFAULTS.watchLog = true;                       // (2.5) js/watchlog.js: the minutes watched, noted on the screen
     DEFAULTS.autoLike = true;                       // (2.4.7, #170) what you watched counts as liked (TV.likes.auto)
@@ -615,6 +616,7 @@
                      learnLang: 2, learnPause: 2, learnHide: 2,     // (2.6) js/learn.js
                      yearSeen: 2,                                   // (3.0) js/year.js: the year it has seen, on any of its screens
                      serverTab: 1,
+                     ownChans: 1, ownHide: 1,                       // (3.8.3, #249) js/ownchannels.js: Your Channels
                      podcastsTab: 1, podSpeed: 2,                   // (3.0) js/podcasts.js
                      timeFormat: 1, bannerMine: 2, bannerOff: 2,                  // (3.1, #119) 12 or 24 hours, #196 My List in Home's banner
                      showTrailers: 1,                               // (3.1) js/beforemovie.js
@@ -813,9 +815,10 @@
     TV.SLOW_BOX = TV.ANDROID && !TV.TOUCH && !!(TV.load("slowBox", null) || {}).slow;
     TV.AUTO_LIGHT = TV.LOW_RAM || TV.TV_2G || TV.SLOW_BOX;
     /* (3.2, #219) YouTube's player in a frame (trailers, sports videos): not in Light Mode, and on an Android box of 2.5 GB
-       or less only when its owner asks for it (Settings > Playback > Trailers in APL TV): it closed APL TV on a 2 GB box */
-    TV.YT_TIGHT = !!TV.ANDROID && (TV.TV_2G || TV.LOW_RAM);
-    TV.ytRoom = function () { return !TV.ANDROID || (!TV.SMALL && (!TV.YT_TIGHT || !!TV.pref("ytTight"))); };
+       or less only when its owner asks for it (Settings > Playback > Trailers in APL TV): it closed APL TV on a 2 GB box.
+       (3.8.3, crash reports #478 #442 #195) The same choice on any TV that YouTube's player closed (js/preview.js ytStopped) */
+    TV.YT_TIGHT = (!!TV.ANDROID && (TV.TV_2G || TV.LOW_RAM)) || !!TV.load("ytBad", 0);
+    TV.ytRoom = function () { return !(TV.ANDROID && TV.SMALL) && (!TV.YT_TIGHT || !!TV.pref("ytTight")); };
     TV.SMALL = TV.LIGHT_HERE && (TV.pref("lightMode") === "on" || (TV.pref("lightMode") !== "off" && TV.AUTO_LIGHT));
     /* (2.5.8) Interface Resolution (Settings > Display). Most Android TVs give every app 1920 x 1080, whatever their panel; on
        those that give 3840 x 2160 the page has four times the pixels to draw. Automatic: 4K, or 1080p in Light Mode. In
@@ -1315,8 +1318,9 @@
                 keep(prev || {}, then);
             },
             dirty: function () { changed = true; },
-            // (3.2, #219) a trailer plays here on a box with little memory: on the disk at once, for the next start (js/preview.js)
-            yt: function (on) { if (TV.YT_TIGHT && ytOn !== !!on) { ytOn = !!on; save(); } },
+            now: function () { save(); },                  // (3.8.3) before a step that may be the last (js/osd.js tsNote)
+            // (3.2, #219) YouTube's player is in the page: on the disk at once, for the next start (js/preview.js). (3.8.3) on every TV
+            yt: function (on) { if (TV.LIGHT_HERE && ytOn !== !!on) { ytOn = !!on; save(); } },
             // (3.6, crash report 453) a video just opened (its key, js/crash.js vidKey), on the disk at once; "" once it has played 2 minutes, or closed
             video: function (k) { k = k || ""; if (k === vid) return; vid = k; if (k) save(); else changed = true; },
             end: function (why, then) { end = why; TV.keeper.flush(true); save(then); },      // then: called once the note is on the disk

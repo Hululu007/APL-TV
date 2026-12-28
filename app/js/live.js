@@ -188,7 +188,7 @@
     function categories() {
         var cat = D.catalog(), adult = TV.pref("showAdult");
         var list = [
-            { id: "fav", name: T("Favorites"), count: D.favIds().length },
+            { id: "fav", name: T("Favorites"), count: D.favChannels().length },          // (3.8.3) the ones that are here: not those of a playlist removed or turned off
             { id: "recent", name: T("Recent"), count: (TV.load("recent", []) || []).length },
             { id: "all", name: T("All Channels"), count: 0 }
         ];
@@ -291,6 +291,7 @@
             var icon = c.id === "fav" ? TV.icon("star", 22) + "&nbsp;&nbsp;" : c.id === "pick" ? TV.icon("list", 22) + "&nbsp;&nbsp;" : c.mine || c.own ? TV.icon("tv", 22) + "&nbsp;&nbsp;" :
                        isPinned(c) ? TV.icon("pin", 22) + "&nbsp;&nbsp;" : "";
             var e = el("div", "chip", icon + (c.tag ? "<span class='lrow__flag'>" + esc(c.tag) + "</span>" : "") + esc(c.name) + (c.count ? "<span class='chip__n'>" + c.count + "</span>" : ""));
+            if (c.id === "own") e.setAttribute("data-tip", "own");          // (3.8.3) js/tips.js
             chipStrip.appendChild(e);
             return e;
         });
@@ -1324,8 +1325,9 @@
         return x && !x[6] && canCatchup(ch, x[0]) ? { p: x, sec: Math.round((t - x[0]) / 1000) } : null;
     }
     // p: [start, end, title]; played like a movie (seeking, pause), from its start
-    // at: seconds into the program; flow: reached by going back in the channel, the programs follow each other (js/osd.js tsReplay)
-    function playCatchup(ch, p, onClose, at, flow) {
+    // at: seconds into the program; chain: chosen from the channel you watch, or reached by going back in it: the programs follow each
+    // other by themselves, as on the channel (js/osd.js replayEnd). Every replay moves in the channel's time (js/osd.js flowOn)
+    function playCatchup(ch, p, onClose, at, chain) {
         var url = catchupUrl(ch, p[0], p[1]);
         if (!url) { TV.toast(T("This channel has no replay.")); return; }
         var day = new Date(p[0]).toLocaleDateString(TV.locale, { weekday: "long", day: "numeric", month: "long" });
@@ -1343,13 +1345,15 @@
         var named = ac === ch ? ch.name : ac.name === ch.name && ac.q ? ac.name + " " + ac.q : ac.name;
         var o = { url: url, item: { id: "replay:" + ch.id, name: p[2] || ch.name, kind: "replay" }, title: p[2] || ch.name, sub: named + " · " + day + " · " + TV.hhmm(p[0]),
                      start: at || 0, noResume: true, from: p[0], to: p[1], onClose: function () { if (onClose && !o.goesOn) onClose(); }, alts: alts, rounds: 2,
-                     nextWord: T("Next Program"), toLive: !!onClose, findNext: function () { return replayAfter(ch, p); }, onEpisode: function (x) { playCatchup(ch, x, onClose, 0, flow); }, flow: !!flow,
+                     nextWord: T("Next Program"), toLive: !!onClose, findNext: function () { return replayAfter(ch, p); }, onEpisode: function (x) { playCatchup(ch, x, onClose, 0, chain); }, chain: !!chain,
                      at: function (t) { return replayAt(ch, t); }, onAt: function (x, sec) { playCatchup(ch, x, onClose, sec, true); },
-                     findPrev: function () { return replayBefore(ch, p); }, onPrev: function (x, sec) { playCatchup(ch, x, onClose, Math.max(0, Math.round((Math.min(x[1], p[0]) - x[0]) / 1000) - sec), true); },
+                     // (3.8.3, #244) the program before or after q (this one if none is given), when it can be watched; and the live channel, when it was not opened from there
+                     near: function (dir, q) { var x = dir < 0 ? replayBefore(ch, q || p) : replayAfter(ch, q || p); return x && x.ep || x; }, goLive: onClose ? null : function () { TV.live.play(ch); },
                      onAlt: function (a, e) { TV.log("replay: " + (a.by ? (a.by.raw || a.by.name) + "'s" : a.hls ? "its .m3u8" : a.fmt === "php" ? "/streaming/timeshift.php" : "/timeshift/") + " tried, the address before did not play (" + String(e).slice(0, 80) + ")"); },
                      onAltPlays: function (a) { if (a.fmt && src && src.tsFmt !== (a.fmt === "php" ? "php" : undefined)) { D.updateSource(src.id, { tsFmt: a.fmt === "php" ? "php" : "" }); TV.log("replay: this server's address kept"); } } };
         o.next = o.findNext();
         TV.osd.vod(o);
+        if (TV.epg.wantPast) TV.epg.wantPast(ch);          // (3.8.3) the programs before, to go through them
     }
     TV.catchup = { url: catchupUrl, can: canCatchup, play: playCatchup, archOf: archOf };
 

@@ -11,7 +11,7 @@
     "use strict";
 
     var TV = global.TV, el = TV.el, esc = TV.esc, T = TV.t, D = TV.data;
-    TV.VERSION = "3.8.2";
+    TV.VERSION = "3.8.3";
     // a store's package (TV.STORE): no price nor link to buy elsewhere, the stores' rule
     TV.DONATE = TV.STORE ? "" : "https://aplsuite.com/supporter";     // (2.2.1) the Supporter page (Settings > About, the note now and then), was Ko-fi
     var BASE = [
@@ -73,10 +73,12 @@
             if (TV.PORTRAIT) {
                 var pt = el("div", "tab" + (inBar(t) ? "" : " tab--off") + (t.id === "search" ? " tab--search" : ""), "<i class='tab__ic'>" + TV.icon(t.icon || t.sym || "grid", 30) + "</i><span class='tab__name'>" + esc(t.short || t.label) + "</span>");
                 pt.setAttribute("data-id", t.id);
+                if (t.id === "podcasts") pt.setAttribute("data-tip", t.id);          // (3.8.3) js/tips.js
                 (t.id === "search" ? nav : group).appendChild(pt);
                 return pt;
             }
             var e = el("div", "tab", t.icon ? TV.icon(t.icon, 30) : bar === "words" ? esc(t.label) : TV.icon(t.sym || "grid", 30) + "<span class='tab__name'>" + esc(t.label) + "</span>");
+            if (t.id === "podcasts") e.setAttribute("data-tip", t.id);
             nav.appendChild(e);
             return e;
         });
@@ -865,7 +867,7 @@
     function supportNote(tries) {
         tries = tries || 0;
         if (!TV.DONATE || !TV.qr || (TV.supporter && TV.supporter()) || (TV.profiles && TV.profiles.isKid && TV.profiles.isKid())) return;
-        if (TV.pref("setupDone") !== 1 || !D.sources().length) return;
+        if ((TV.pref("setupDone") !== 1 && listed()) || !D.sources().length) return;
         var st = TV.load("supportNote", null) || { day: "", days: 0 }, today = new Date().toDateString();
         if (st.day !== today) { st.day = today; st.days = (st.days || 0) + 1; TV.save("supportNote", st); }
         if (st.days < 7) return;
@@ -876,6 +878,22 @@
         TV.log("support note shown");
         dropIfBusy(TV.supportCard());
     }
+    /* (3.8.3) How to show the playlist is asked once there is one. It came up over the welcome page of a new screen, before any
+       playlist, and hid its buttons: a Google Play tester asked for the free movies that were right behind it. A media server
+       or the free movies alone have nothing to tidy: not asked */
+    var setupArmed = false, setupTimer = null;
+    function listed() { var c = D.catalog(); return !!c && D.sources().some(function (s) { return /^(m3u|xtream|stalker)$/.test(s.type); }) && !!(c.live.chans.length || c.movies.items.length || c.series.items.length); }
+    function setupSoon(wait) {
+        clearTimeout(setupTimer);
+        if (!setupArmed || TV.pref("setupDone") === 1 || !TV.playlistSetup) return;
+        setupTimer = setTimeout(function () {
+            if (!listed() || TV.pref("setupDone") === 1 || (TV.simple && TV.simple.on())) return;
+            if (busy() || TV.topNav() !== screen || TV.$("alert").classList.contains("is-open")) { setupSoon(2000); return; }
+            setupArmed = false;
+            TV.playlistSetup();
+        }, wait);
+    }
+    D.onChange(function (w) { if (w === "catalog") setupSoon(1800); });
     function dropIfBusy(close) {
         var root = TV.$("alert"), box = root.firstChild, slow = Date.now() + 30000;
         // for as long as it is open (a channel started 36 s later stayed under it on a Samsung M8), slower after 30 s
@@ -1051,7 +1069,8 @@
             // the first start (or the first after this update): how to show the playlist, then the rest
             function offers() {
                 if (simple) return;
-                if (TV.pref("setupDone") !== 1 && TV.playlistSetup) setTimeout(function () { TV.playlistSetup(function () { if (hasData) setTimeout(maybeResume, 800); }); }, 700);
+                if (TV.pref("setupDone") !== 1) setupArmed = !listed();
+                if (TV.pref("setupDone") !== 1 && TV.playlistSetup && listed()) setTimeout(function () { TV.playlistSetup(function () { if (hasData) setTimeout(maybeResume, 800); }); }, 700);
                 else if (hasData) setTimeout(maybeResume, 1200);
             }
             // a stop without warning last time (js/crash.js): its box comes first

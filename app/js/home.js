@@ -47,21 +47,24 @@
        votes, 5.8 at least); never what you watched, are watching, or rated down. Worked out again when your
        ratings or your last title change: each title's recommendations are kept a week, so it is quick. */
     var picks = { sig: null };
-    function picksSig() { var l = TV.likes.all(), w = D.recentlyWatched()[0], wt = D.watchedTitles(12); return (TV.pref("autoLike") === false ? "" : "a") + wt.map(function (x) { return x.id; }).join(",") + Object.keys(l).map(function (k) { return k + l[k].v; }).join(",").length + ":" + (TV.likes.last() || "") + ":" + (w ? w.id : "") + ":" + traktHist.sig.length; }
+    function picksSig() { var l = TV.likes.all(), w = D.recentlyWatched()[0], wt = D.watchedTitles(12); return (TV.pref("autoLike") === false ? "" : "a") + wt.map(function (x) { return x.id; }).join(",") + Object.keys(l).map(function (k) { return k + l[k].v; }).join(",").length + ":" + (TV.likes.last() || "") + ":" + (w ? w.id : "") + ":" + elsewhere.sig.length; }
     /* (2.3, #123) Trakt (js/trakt.js): what it says you watched lately, here or in another app, and its recommendations
-       for you, the titles your playlists have; Home drawn again when they come or change */
-    var traktHist = { sig: "", items: [] }, traktRec = { sig: "", items: [] };
+       for you, the titles your playlists have; Home drawn again when they come or change. (3.8.3) what you watched
+       lately: Simkl's too (js/simkl.js), the latest of both first, a title once */
+    var elsewhere = { sig: "", items: [] }, traktRec = { sig: "", items: [] };
     function traktOn() { return !!(TV.trakt && TV.trakt.titles && TV.trakt.linked()); }
-    function traktSeen() {
-        if (!traktOn()) return [];
-        TV.trakt.titles("hist").then(function (l) {
-            var items = l.map(function (x) { return { it: x.it, at: x.ref.at || 0 }; }).filter(function (x) { return !D.isHidden(x.it); });
+    function seenElsewhere() {
+        var from = [TV.trakt, TV.simkl].filter(function (x) { return x && x.titles && x.linked(); });
+        if (!from.length) return (elsewhere = { sig: "", items: [] }).items;
+        Promise.all(from.map(function (x) { return x.titles("hist"); })).then(function (ls) {
+            var had = {}, items = [].concat.apply([], ls).map(function (x) { return { it: x.it, at: x.ref.at || 0 }; }).filter(function (x) { return !D.isHidden(x.it); })
+                .sort(function (a, b) { return b.at - a.at; }).filter(function (x) { if (had[x.it.id]) return false; return (had[x.it.id] = true); });
             var sig = items.map(function (x) { return x.it.id; }).join(",");
-            if (sig === traktHist.sig) return;
-            traktHist = { sig: sig, items: items };
+            if (sig === elsewhere.sig) return;
+            elsewhere = { sig: sig, items: items };
             view.invalidate();
         });
-        return traktHist.items;
+        return elsewhere.items;
     }
     function traktRow() {
         if (!traktOn()) return null;
@@ -116,13 +119,13 @@
             var w = it.kind === "movie" ? (D.watched(it) ? 0.7 : 0.3) : 0.5;
             seeds.push({ it: it, w: w }); mine[it.id] = 1; pos++;
         });
-        // (2.3, #123) and what Trakt says you watched elsewhere: the same small yes, 8 of them at most
-        var fromTrakt = 0;
-        traktHist.items.slice(0, 30).forEach(function (x) {
+        // (2.3, #123) and what Trakt or Simkl says you watched elsewhere: the same small yes, 8 of them at most
+        var fromThem = 0;
+        elsewhere.items.slice(0, 30).forEach(function (x) {
             var it = x.it;
             watching[it.id] = 1;
-            if (mine[it.id] || fromTrakt >= 8) return;
-            seeds.push({ it: it, w: it.kind === "movie" ? 0.7 : 0.5 }); mine[it.id] = 1; pos++; fromTrakt++;
+            if (mine[it.id] || fromThem >= 8) return;
+            seeds.push({ it: it, w: it.kind === "movie" ? 0.7 : 0.5 }); mine[it.id] = 1; pos++; fromThem++;
         });
         /* (2.4.7, #170) what you watched to the end, ticked by hand too (it counted for nothing): liked, unless you rated it or
            turned that off (then the small yes above); never suggested again */
@@ -1173,8 +1176,8 @@
             if (f && art) { var old = art.querySelector(".card__seen"); if (old) art.removeChild(old); art.appendChild(el("div", "card__air" + (f.isNew ? " is-new" : ""), esc(airLabel(f)))); }
             return c;
         } });
-        var lastSeen = D.recentlyWatched()[0], th = traktSeen()[0];
-        // (2.3, #123) the last title Trakt says you watched, when it is newer than the last one watched here
+        var lastSeen = D.recentlyWatched()[0], th = seenElsewhere()[0];
+        // (2.3, #123) the last title Trakt or Simkl says you watched, when it is newer than the last one watched here
         if (th && (!lastSeen || th.at > seenAt(lastSeen))) lastSeen = th.it;
         var bw = becauseRow("watched", lastSeen);
         if (bw) addRow(T("Because You Watched {title}", { title: bw.title }), bw.items, "poster", { rid: "because" });

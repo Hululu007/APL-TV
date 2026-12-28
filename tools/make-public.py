@@ -158,9 +158,11 @@ def main():
     print("  %s = %s + the version commit (%s)" % (rb, branch, release[:7]))
     print("  %s = %s/main %s + one commit (%s), the same files" % (pb, REMOTE, base[:7], public[:7]))
     print("to publish, once the release is decided:")
-    print("  git push %s %s:main" % (REMOTE, pb))
+    # (3.8.3) never the main branch here: its version.json is what every screen reads, and its light files are not there yet
+    # (crash report #478: 8 MB downloaded for nothing by each TV opened in the meantime). tools/push-update.sh does it.
     print("  git tag -a v%s %s -m \"APL TV %s\"" % (o.version, pb, o.version))
     print("  git push %s v%s" % (REMOTE, o.version))
+    print("  (the main branch: tools/push-update.sh, once the packages are made)")
     print("  git merge --ff-only %s   (on %s, to keep it in step)" % (rb, branch))
 
 

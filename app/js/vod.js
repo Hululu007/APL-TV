@@ -16,6 +16,8 @@
     var cal = { at: 0, sig: "", items: [], info: {}, asking: null, cbs: [] };
     function calendar(done) {
         var seen = {}, series = D.recentlyWatched("series").slice(0, 40).concat(D.itemsIn("series", "mylist").slice(0, 40))
+            // (3.8.3) and the series watched last in Simkl's other apps (js/simkl.js)
+            .concat(TV.simkl ? TV.simkl.following().filter(function (x) { return !D.isHidden(x); }) : [])
             .filter(function (x) { if (!x || seen[x.id]) return false; seen[x.id] = 1; return true; });
         // (2.3, #123) and Trakt's calendar (js/trakt.js): the series you follow there, watched here or in another app
         var tl = TV.trakt && TV.trakt.list ? TV.trakt.list("cal") : null, tmdb = TV.meta.enabled();
@@ -425,6 +427,7 @@
                 var e = el("div", "chip" + ((c.id === "sort" && sort !== "default") || (c.id === "filter" && filterOn()) ? " is-on" : ""),
                     (c.id === "together" ? TV.icon(TV.supporter() ? "thumbsUp" : "lock", 24) + "&nbsp;&nbsp;" : c.id === "sort" ? TV.icon("sort", 24) + "&nbsp;&nbsp;" : c.id === "genres" ? TV.icon("list", 24) + "&nbsp;&nbsp;" : c.id === "filter" ? TV.icon("quality", 24) + "&nbsp;&nbsp;" : c.id === "store" ? TV.icon(TV.store3d.icon(), 24) + "&nbsp;&nbsp;" : "") +
                     (c.tag ? "<span class='lrow__flag'>" + esc(c.tag) + "</span>" : "") + esc(c.name));
+                if (c.id === "store" || c.id === "together") e.setAttribute("data-tip", c.id);          // (3.8.3) js/tips.js
                 chipStrip.appendChild(e);
                 return e;
             });

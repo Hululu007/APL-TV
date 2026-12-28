@@ -195,6 +195,7 @@ html.w-on .osd__logo { border-radius: 8px; box-shadow: var(--gilt); }
 html.w-on .osd__clock { font-family: "World sign", var(--w-text); font-weight: 400; font-size: calc(42px * var(--sk)); letter-spacing: calc(0.05em * var(--sl)); color: var(--bright); }
 html.w-on .osd__spin { border-color: rgba(var(--rim),0.30); border-top-color: var(--bright); }
 html.w-on .osd__seek .bar u { background: var(--ring); box-shadow: 0 0 0 2px var(--ink-f), 0 0 18px 4px rgba(var(--glow),0.7); }
+html.w-on .tip { background: var(--lacquer); box-shadow: var(--gilt), 0 20px 40px rgba(0,0,0,0.6); border-radius: 14px; color: var(--cream); } html.w-on .tip > em { display: none; }
 html.w-on .toast { background: var(--lacquer); box-shadow: var(--gilt), 0 20px 40px rgba(0,0,0,0.6); border-radius: 12px; color: var(--cream); }
 
 /* the player of the films: brass knobs, small tickets, the sign's letters */

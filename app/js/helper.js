@@ -597,6 +597,17 @@
         }, function (e) { if (e && e.gone) throw e; return null; });
     }
 
+    /* (3.8.3) a Samsung short of memory (crash reports #399, #477): the helper lets go of the guides it has on the TV's storage
+       too, and says how much it holds. One that is not running is not started for this; one from before says 404 */
+    if (TV.TIZEN && TV.onMemoryLow) TV.onMemoryLow(function () {
+        if (Date.now() < deadUntil || helperV === null) return "";
+        TV.http(hosts()[baseIndex] + "/ease", { timeout: 4000 }).then(function (r) {
+            var j = r.status === 200 ? json(r) : null;
+            if (j && j.ok) TV.log("memory: APL TV's helper holds " + j.rss + " MB (" + j.heap + " in use), " + (j.freed ? j.freed + " guides let go, " : "") + j.guides + " kept");
+        }).then(null, function () {});
+        return "";
+    });
+
     TV.helper = {
         PORT: PORT,
         // (2.0) the helper's address that answers (APL TV's own torrent engine: <base>/bt/…)
@@ -645,6 +656,15 @@
            before (no /who): rejected */
         who: function (url, names) {
             return call("/who", { method: "POST", timeout: 60000, body: JSON.stringify({ url: url, names: names }) }).then(function (r) {
+                if (r.status !== 200) throw new Error("helper too old");
+                return json(r);
+            });
+        },
+        // (3.8.3, #246) an HLS stream whose pieces are refused: under which name, and whether they want its playlist's token
+        // (only a helper that has answered: a channel must not wait for one that starts, or that this screen does not have)
+        hlsReady: function () { if (!answered && !starting && Date.now() > deadUntil) alive().then(null, startService).then(null, function () {}); return answered; },
+        hlsWhy: function (url, names) {
+            return call("/hls/why", { method: "POST", timeout: 60000, body: JSON.stringify({ url: url, names: names }) }).then(function (r) {
                 if (r.status !== 200) throw new Error("helper too old");
                 return json(r);
             });

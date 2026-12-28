@@ -3441,12 +3441,12 @@
 
         // the buttons
         var btns = el("div", "match__btns"), tiles = [], acts = [];
-        function btn(html, run, primary) { var b = el("div", "btn" + (primary ? " btn--primary" : ""), html); btns.appendChild(b); tiles.push(b); acts.push(run); }
+        function btn(html, run, primary, tip) { var b = el("div", "btn" + (primary ? " btn--primary" : ""), html); if (tip) b.setAttribute("data-tip", tip); btns.appendChild(b);          /* tip: js/tips.js */ tiles.push(b); acts.push(run); }
         if (list.length) {
             btn(TV.icon("play", 28) + "<span class='btn__t'>" + esc(T("Watch on {name}", { name: list[0].ch.name })) + "</span>", function () { play(0); }, true);
             btn(TV.icon("speaker", 28) + esc(T("Versions") + " · " + langName(sheet.lang)), versions);
             // (3.0) js/matchview.js: the channel with the match beside it
-            if (isLive(m) && !m.ev && TV.matchview && TV.matchview.on()) btn(TV.icon(TV.supporter() ? "matchview" : "lock", 28) + esc(T("Match View")), function () { TV.matchview.fromPage(m, function () { play(0); }); });
+            if (isLive(m) && !m.ev && TV.matchview && TV.matchview.on()) btn(TV.icon(TV.supporter() ? "matchview" : "lock", 28) + esc(T("Match View")), function () { TV.matchview.fromPage(m, function () { play(0); }); }, false, "matchview");
             if (sheet.qAll && sheet.qAll.length > 6) btn(TV.icon("quality", 28) + esc(T("Quality") + " · " + (sheet.qf ? qBandName(sheet.qf) : T("All"))), qualityFilter);
             if (isLive(m) && liveWithTv().some(function (x) { return x.id !== m.id; })) { var mi = mvItem(m); btn(TV.icon("grid", 28) + esc(mi.label), mi.run); }
         }

@@ -75,6 +75,8 @@
                                     the screens that link a Trakt account. They then talk to Trakt themselves (its
                                     device flow needs no secret since 2026): no Trakt token ever comes here. 503: not
                                     set up yet.
+     GET  /v1/simkl/info            -> {id}  (3.8.3) the same for Simkl (the variable SIMKL_ID). 503: not set up yet, and
+                                    the apps show nothing of Simkl.
      GET  /v1/remote                (token) -> {ok}   (2.3) the phone as a remote and Watch on TV are there (404
                                     no_remote without the Durable Object REMOTE: the apps then hide them)
      GET  /v1/remote/ws             a WebSocket, the token as its second protocol ("apl-tv-remote", <token>): the
@@ -1830,6 +1832,11 @@ export default {
         if (u0.pathname === "/v1/trakt/info") {
             if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
             return env.TRAKT_ID ? json({ id: String(env.TRAKT_ID) }) : err("no_trakt", 503);
+        }
+        // (3.8.3) Simkl: the same
+        if (u0.pathname === "/v1/simkl/info") {
+            if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+            return env.SIMKL_ID ? json({ id: String(env.SIMKL_ID) }) : err("no_simkl", 503);
         }
         const db = env.__store || d1(env.DB);
         try {

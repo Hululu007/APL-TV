@@ -2483,6 +2483,16 @@
         fire("mylist");
         return on;
     }
+    /* (3.8.3) many at once (js/simkl.js: a Plan to Watch of hundreds of titles): kept and drawn once, the last one first */
+    function changeMyList(add, out) {
+        var gone = {}, l;
+        out.forEach(function (id) { var t = titleById(id); gone[id] = 1; if (t) gone[t.id] = 1; });
+        l = myList().filter(function (id) { if (gone[id]) return false; var t = out.length && titleById(id); return !(t && gone[t.id]); });
+        add = add.filter(function (id, i) { return !inMyList(id) && add.indexOf(id) === i; });
+        add.forEach(function (id) { keepVirtual(id); l.unshift(id); keepTitle(titleById(id)); });
+        TV.save("mylist", l);
+        fire("mylist");
+    }
 
     /* Channels hidden by you (OK held on a channel > Hide This Channel): every quality of it, out of the channel lists,
        the guide, Home, Recent and search. Your favorites and your own groups keep it. Settings > Hidden Channels. */
@@ -2956,12 +2966,12 @@
         // a movie watched in one of its versions (HD, FHD, 4K) is watched: Home's banner no longer offers it (#57)
         if (!ep && item.kind === "movie" && item.versions && item.versions.length > 1 &&
             item.versions.some(function (v) { if (!v || v === item) return false; var x = r[v.id]; return x ? !!x.done : !!v.srvDone; })) return true;
-        // (2.0) what your Trakt account says you watched, here or in another app (js/trakt.js; js/imports.js:
+        // (2.0) what your Trakt account says you watched, here or in another app (js/trakt.js), or your Simkl account (js/simkl.js; js/imports.js:
         // what a file from another service said); not what you unticked here
-        return !e && !!((TV.trakt && TV.trakt.seen(item, ep)) || (TV.imports && TV.imports.seen(item, ep)));
+        return !e && !!((TV.trakt && TV.trakt.seen(item, ep)) || (TV.simkl && TV.simkl.seen(item, ep)) || (TV.imports && TV.imports.seen(item, ep)));
     }
     /* (2.5.5, #189) Where you are in a series, for its covers: { st: "new" | "on" | "done", season (new: a season, not an
-       episode), ended, n, of, ep }; null: nothing watched. n: the episodes watched, here and on your Trakt account; of: those
+       episode), ended, n, of, ep }; null: nothing watched. n: the episodes watched, here and on your Trakt or Simkl account; of: those
        your playlist has, known once it gave them (seriesInfo). A new season is one your playlist really has (comeOn). */
     var serIdx = null, serRef = null, serVer = -1, epCount = null, epCountT = 0;
     function countEps(item, ss) {
@@ -2979,7 +2989,7 @@
         }, 2000);
     }
     function seriesState(item) {
-        var r = resumes(), e, mine, trakt, set, n = 0, of, best = null, back;
+        var r = resumes(), e, mine, theirs, set, n = 0, of, best = null, back;
         if (serRef !== r || serVer !== resumeVer) {
             serRef = r; serVer = resumeVer; serIdx = {};
             Object.keys(r).forEach(function (k) {
@@ -2990,15 +3000,16 @@
             });
         }
         e = resumeOf(item.id);
-        mine = serIdx[item.id]; trakt = TV.trakt && TV.trakt.seenEps ? TV.trakt.seenEps(item) : null;
-        if (!e && !mine && !trakt) return null;
-        set = Object.assign({}, trakt, mine);
+        mine = serIdx[item.id];
+        theirs = [TV.trakt, TV.simkl].map(function (x) { return x && x.seenEps ? x.seenEps(item) : null; });
+        if (!e && !mine && !theirs[0] && !theirs[1]) return null;
+        set = Object.assign({}, theirs[0], theirs[1], mine);
         Object.keys(set).forEach(function (k) { var p = k.split(":"), s = +p[0], x = +p[1]; if (!(s > 0)) return; n++; if (!best || s > best[0] || (s === best[0] && x > best[1])) best = [s, x]; });
         epCount = epCount || TV.load("epCount", {}) || {};
         of = item.eps ? item.eps.filter(function (x) { return +x.season > 0; }).length : (epCount[item.id] || [])[0] || 0;
         if (e && e.series && e.upNext && e.isNew) return { st: "new", season: e.isNew === "season", n: n, of: of };
         if (e && e.series && (!e.done || e.upNext)) return { st: "on", n: n, of: of, next: !!e.upNext, ep: (/^\S{1,2}\d+\s*\S{1,2}\d+/.exec(e.epLabel || "") || [""])[0] };
-        if ((e && e.series && e.done) || (of && n >= of)) { back = (TV.load("cameBack", {}) || {})[item.id]; return { st: "done", ended: !!(back && back.end), n: n, of: of }; }
+        if ((e && e.series && e.done) || (of && n >= of) || set.all) { back = (TV.load("cameBack", {}) || {})[item.id]; return { st: "done", ended: !!(back && back.end), n: n, of: of }; }
         return n ? { st: "on", n: n, of: of, ep: T("S{s} E{e}", { s: best[0], e: best[1] }) } : null;
     }
     /* Marked by hand (OK held): watched or not, a movie, an episode, or many episodes at once */
@@ -3023,9 +3034,10 @@
         if (resave) saveVod("catm:" + item.src, cats[item.src].movies, "movies", item.src);
         // the same on your Jellyfin or Emby server (js/media.js; other sources: nothing)
         if (TV.media && TV.media.played) TV.media.played(item, eps, on).then(function (ok) { if (ok && on) serverHas(keys); });
-        // and on Trakt, when linked (js/trakt.js)
+        // and on Trakt and Simkl, when linked (js/trakt.js, js/simkl.js)
         if (TV.trakt) TV.trakt.mark(item, eps, on);
         if (!on && TV.imports) TV.imports.untick(item, eps);          // (2.5) a tick brought from a file goes too
+        if (TV.simkl) TV.simkl.mark(item, eps, on);
     }
     /* Your media server took these (it answered): if it drops one later (marked unwatched there), so does APL TV */
     function serverHas(keys) {
@@ -4248,11 +4260,11 @@
         favIds: favIds, isFav: isFav, toggleFav: toggleFav, favKey: favKey, toggleFavOf: toggleFavOf, favChannels: favChannels, moveFav: moveFav, setFavs: setFavs,
         chanGroups: chanGroups, chanGroupOf: chanGroupOf, addChanGroup: addChanGroup, renameChanGroup: renameChanGroup, deleteChanGroup: deleteChanGroup, toggleChanGroup: toggleChanGroup, moveInChanGroup: moveInChanGroup,
         pushRecent: pushRecent, recentChannels: recentChannels,
-        myList: myList, inMyList: inMyList, toggleMyList: toggleMyList, titleRef: titleRef, fromRef: fromRef,
+        myList: myList, inMyList: inMyList, toggleMyList: toggleMyList, changeMyList: changeMyList, titleRef: titleRef, fromRef: fromRef,
         titleById: titleById, posInGroup: posIn, keepAllNames: keepAllNames,          // (2.3) found again by name
         setResume: setResume, resumeOf: resumeOf, seriesState: seriesState, continueWatching: continueWatching, isDone: isDone, watched: watched, markWatched: markWatched, recentlyWatched: recentlyWatched,
         forget: forget, badges: badges, clearContinue: clearContinue, finishEpisode: finishEpisode, resumeChanged: resumeChanged, syncResumes: syncResumes, serverHas: serverHas,
-        ticksChanged: function () { fire("resume"); },          // (2.0) js/trakt.js: the ticks drawn again
+        ticksChanged: function () { fire("resume"); },          // (2.0) js/trakt.js, js/simkl.js: the ticks drawn again
         versionInfo: versionInfo, newestFitting: newestFitting, rankVersions: rankVersions, versionWorked: versionWorked,      // (2.4, #143)
         forgetGenre: function (kind, gid) { delete genreLists[kind + ":" + gid]; delete genreLoading[kind + ":" + gid]; },
         BEGUN: BEGUN, finishedSeries: finishedSeries, comeBack: comeBack, seasonAt: seasonAt, watchedTitles: watchedTitles,

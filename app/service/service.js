@@ -80,7 +80,7 @@ var svcCopy = (function () {
     var fs0 = require("fs"), mf = SVC_DIR + "/meta.json", meta = null;
     try { meta = JSON.parse(fs0.readFileSync(mf, "utf8")); } catch (e) { return null; }
     try {
-        if (!meta.version || meta.bad || vcmp(meta.version, "3.8.2") <= 0) return null;    // the installed version (VERSION below)
+        if (!meta.version || meta.bad || vcmp(meta.version, "3.8.3") <= 0) return null;    // the installed version (VERSION below)
         if ((meta.tries || 0) >= 2) { meta.bad = "did not start twice"; fs0.writeFileSync(mf, JSON.stringify(meta)); return null; }
         meta.tries = (meta.tries || 0) + 1;
         fs0.writeFileSync(mf, JSON.stringify(meta));
@@ -121,7 +121,7 @@ function reqOpts(target, more) {
     return o;
 }
 
-var PORT = 8765, VERSION = "3.8.2";
+var PORT = 8765, VERSION = "3.8.3";
 var IDLE_MS = 15 * 60 * 1000, SESSION_MS = 20 * 60 * 1000;
 var UA = "APL TV/" + VERSION + " (" + (global.APLTV_PLATFORM || "Tizen") + ")";
 
@@ -254,15 +254,17 @@ function redact(s) {
 var TLS_RETRY = /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS|DEPTH_ZERO/i;
 /* (2.0) A server that showed a valid certificate once never gets the second try without the check: someone on the
    network could break its certificate on purpose to read a provider's login. Only a server whose own certificate was
-   never valid (many IPTV providers) gets it. Kept in SVC_DIR/tls-ok.json (the servers' names, nothing else). */
-var TLS_OK_FILE = SVC_DIR + "/tls-ok.json", tlsOk = null;
-function tlsOkMap() { if (!tlsOk) { try { tlsOk = JSON.parse(require("fs").readFileSync(TLS_OK_FILE, "utf8")) || {}; } catch (e) { tlsOk = {}; } } return tlsOk; }
+   never valid (many IPTV providers) gets it. Kept in tls-ok.json (tlsOkFile) (the servers' names, nothing else). */
+var tlsOk = null;
+// (3.8.3) a computer, an LG and an iPhone have no SVC_DIR (Samsung's): with the guides, or it was forgotten at each start
+function tlsOkFile() { var d = global.APLTV_PLATFORM ? guideDir() : SVC_DIR; return d ? d + "/tls-ok.json" : ""; }
+function tlsOkMap() { if (!tlsOk) { try { tlsOk = JSON.parse(require("fs").readFileSync(tlsOkFile(), "utf8")) || {}; } catch (e) { tlsOk = {}; } } return tlsOk; }
 function tlsHost(u) { try { return new URL(u).host.toLowerCase(); } catch (e) { return ""; } }
 function tlsVerified(u) {
     var h = tlsHost(u), m = tlsOkMap();
     if (!h || m[h] || !/^https:/i.test(u)) return;
     m[h] = 1;
-    try { require("fs").writeFile(TLS_OK_FILE, JSON.stringify(m), function () {}); } catch (e) {}
+    try { var f = tlsOkFile(); if (f) require("fs").writeFile(f, JSON.stringify(m), function () {}); } catch (e) {}
 }
 function tlsMayRelax(u) {
     if (!tlsOkMap()[tlsHost(u)]) return true;
@@ -1734,6 +1736,55 @@ function who(target, names, cb) {
     })();
 }
 
+/* ---------- (3.8.3, #246) an HLS stream whose playlist comes and whose pieces are refused ----------
+   The player says "HTTP 500" or only that the connection failed, and the playlist itself answers every name (who, above).
+   Its last piece is asked as the playlist writes it, then with the token of the playlist's address (withQuery), under each
+   player's name: { ua, add, tried }. add: the relay above has to put the token (/px, q=1); ua null: nothing works. */
+function hlsText(target, ua, cb) {
+    pxGet(target, { "User-Agent": ua || UA }, function (err, res, url) {
+        if (err) { cb(0, "", target); return; }
+        if (res.statusCode >= 400) { res.resume(); cb(res.statusCode, "", url); return; }
+        var list = [], n = 0, over = false;
+        function end() { if (over) return; over = true; cb(res.statusCode, Buffer.concat(list).toString("utf8"), url); }
+        res.on("data", function (c) { n += c.length; list.push(c); if (n > 2000000) { end(); try { res.destroy(); } catch (e) {} } });
+        res.on("end", end); res.on("error", end); res.on("close", end);
+    });
+}
+// cb(status, the last piece's address, the query of its playlist, whether the token was needed on the way)
+function hlsLast(target, ua, depth, add, cb) {
+    hlsText(target, ua, function (status, text, url) {
+        var p = status && status < 400 ? hlsParse(text, url) : null, q = queryOf(url) || queryOf(target);
+        if (!p) { cb(status, "", q, add); return; }
+        if (!p.master) { cb(status, p.segs.length ? p.segs[p.segs.length - 1].uri : "", q, add); return; }
+        var v = p.vars[0];
+        if (!v || depth > 2) { cb(status, "", q, add); return; }
+        hlsLast(add ? withQuery(v.uri, q) : v.uri, ua, depth + 1, add, function (s, piece, q2, a2) {
+            if (s && s < 400 || add || withQuery(v.uri, q) === v.uri) { cb(s, piece, q2 || q, a2); return; }
+            hlsLast(withQuery(v.uri, q), ua, depth + 1, true, cb);
+        });
+    });
+}
+function hlsWhy(target, names, cb) {
+    var i = 0, tried = [];
+    (function next() {
+        if (i >= names.length) { cb({ ua: null, add: false, tried: tried }); return; }
+        var ua = names[i++];
+        hlsLast(target, ua, 0, false, function (status, piece, q, add) {
+            // the playlist itself does not come (a channel off the air, a name refused): not for here
+            if (!piece) { tried.push([ua, "playlist " + (status || "no answer")]); cb({ ua: null, add: false, tried: tried }); return; }
+            whoAsk(add ? withQuery(piece, q) : piece, ua, 0, false, function (s, why) {
+                tried.push([ua, s || why]);
+                if (s >= 200 && s < 300) { cb({ ua: ua, add: add, tried: tried }); return; }
+                if (add || withQuery(piece, q) === piece) { setTimeout(next, 300); return; }
+                whoAsk(withQuery(piece, q), ua, 0, false, function (s2, why2) {
+                    tried.push([ua, (s2 || why2) + " with its playlist's token"]);
+                    if (s2 >= 200 && s2 < 300) cb({ ua: ua, add: true, tried: tried }); else setTimeout(next, 300);
+                });
+            });
+        });
+    })();
+}
+
 /* ---------- (2.4) a Nuvio provider's request (js/nuvio.js) ----------
    A provider is someone else's code: it runs in the app's sandbox, and only its requests come here, as it wrote them
    (its method, its headers, its body, its redirects followed or not, which a page cannot do). The answer goes back
@@ -1891,14 +1942,18 @@ function nvSend(o, u, host, port, list, at, cb, hops) {
 var pxHeaders = {};
 /* The address keeps the file's own name (index.m3u8, 0001.ts): a TV's player knows HLS by it */
 function pxName(u) { var n = String(u).split(/[?#]/)[0].split("/").pop().replace(/[^A-Za-z0-9._-]/g, "").slice(-60); return n || "x"; }
-function pxPath(u, h) { return "/px/f/" + pxName(u) + "?h=" + encodeURIComponent(h) + "&u=" + encodeURIComponent(u); }
-function pxRewrite(text, base, h) {
+function pxPath(u, h, q) { return "/px/f/" + pxName(u) + "?h=" + encodeURIComponent(h) + (q ? "&q=1" : "") + "&u=" + encodeURIComponent(u); }
+/* (3.8.3, #246) a provider whose playlist has a token in its address and whose pieces are written without it, though its
+   server wants it there too: an address of the playlist without any query takes the playlist's own */
+function queryOf(u) { var m = /^[^?#]*\?([^#]+)/.exec(String(u || "")); return m ? m[1] : ""; }
+function withQuery(u, q) { return q && !/[?#]/.test(u) ? u + "?" + q : u; }
+function pxRewrite(text, base, h, q) {
     return String(text).split(/\r?\n/).map(function (line) {
         var t = line.trim();
         if (!t) return line;
         try {
-            if (t.charAt(0) === "#") return line.replace(/URI="([^"]+)"/g, function (m, u) { return 'URI="' + pxPath(new URL(u, base).toString(), h) + '"'; });
-            return pxPath(new URL(t, base).toString(), h);
+            if (t.charAt(0) === "#") return line.replace(/URI="([^"]+)"/g, function (m, u) { return 'URI="' + pxPath(withQuery(new URL(u, base).toString(), q), h, q) + '"'; });
+            return pxPath(withQuery(new URL(t, base).toString(), q), h, q);
         } catch (e) { return line; }
     }).join("\n");
 }
@@ -1948,7 +2003,7 @@ function pxServe(req, res, q) {
             up.on("end", function () {
                 var text = Buffer.concat(chunks).toString("utf8");
                 // rewritten, so whole: 200 even when the player asked a range of it (206 with another length broke ffmpeg)
-                var body = Buffer.from(/^\s*#EXTM3U/.test(text) ? pxRewrite(text, url, q.h) : text, "utf8");
+                var body = Buffer.from(/^\s*#EXTM3U/.test(text) ? pxRewrite(text, url, q.h, q.q ? queryOf(url) || queryOf(q.u) : "") : text, "utf8");
                 res.writeHead(200, { "Content-Type": "application/vnd.apple.mpegurl", "Content-Length": body.length, "Cache-Control": "no-store" });
                 res.end(body);
             });
@@ -3119,8 +3174,9 @@ var HLS_EDGE = 3, HLS_MAX_LIST = 4 * 1024 * 1024, HLS_MAX_H = 1080, HLS_IDX = 65
 function hlsIs(u) { return /\.m3u8(\?|#|$)/i.test(String(u || "").split("#")[0]) || /[?&](format|output|type)=m3u8/i.test(String(u || "")); }
 function hlsErr(msg, end) { var e = new Error(msg); if (end) e.end = end; return e; }
 // one request of the recorder: its User-Agent, redirects followed, the answer as it comes (30 s without a byte: cut)
-function recGet(job, target, range, cb, hops, insecure) {
+function recGet(job, target, range, cb, hops, insecure, tok) {
     hops = hops || 0;
+    if (job._add && !hops) target = withQuery(target, job._q);                     // (3.8.3, #246) withQuery, above
     var lib = /^https:/i.test(target) ? https : http, done = false, rq = null;
     function finish(err, res) { if (done) return; done = true; clearTimeout(timer); cb(err, res, target); }
     var timer = setTimeout(function () { try { rq.abort(); } catch (e) {} finish(new Error("timeout")); }, 20000);
@@ -3136,6 +3192,15 @@ function recGet(job, target, range, cb, hops, insecure) {
                 try { next = new URL(res.headers.location, target).toString(); } catch (e) {}
                 if (!next) { cb(new Error("bad redirect")); return; }
                 recGet(job, next, range, cb, hops + 1, insecure);
+                return;
+            }
+            // (3.8.3, #246) a piece refused, written without the token its playlist's address has: once more with it
+            if (res.statusCode >= 400 && !hops && !tok && !job._addNo && withQuery(target, job._q) !== target) {
+                res.resume(); done = true; clearTimeout(timer);
+                recGet(job, withQuery(target, job._q), range, function (e2, r2, f2) {
+                    if (!e2 && r2.statusCode < 300) { if (!job._add) log("hls: its pieces want the token of the playlist's address"); job._add = 1; } else job._addNo = 1;
+                    cb(e2, r2, f2);
+                }, 0, insecure, true);
                 return;
             }
             res.setTimeout(30000, function () { try { rq.abort(); } catch (e) {} res.emit("aborted"); });
@@ -3172,7 +3237,10 @@ function recSmall(job, url, range, max, cb) {
         if (res.statusCode !== 200 && res.statusCode !== 206) { res.resume(); var e = new Error("HTTP " + res.statusCode); e.status = res.statusCode; cb(e); return; }
         var chunks = [], size = 0;
         recBody(job, res, function (c) { size += c.length; if (size > max) throw new Error("too big"); chunks.push(c); }, function (err2) {
-            if (err2) cb(err2); else cb(null, Buffer.concat(chunks), final);
+            if (err2) { cb(err2); return; }
+            var all = Buffer.concat(chunks);
+            if (all.slice(0, 10).toString("utf8").indexOf("#EXTM3U") >= 0) job._q = queryOf(final) || queryOf(url);
+            cb(null, all, final);
         });
     });
 }
@@ -4413,6 +4481,20 @@ var EPG_KEEP_MS = 30 * 60 * 1000;
 setInterval(function () {
     Object.keys(epgCache).forEach(function (k) { var c = epgCache[k]; if (c && !c.waiting && Date.now() - (c.used || c.at) > EPG_KEEP_MS) { guideClose(c); delete epgCache[k]; } });
 }, 60 * 1000);
+/* (3.8.3) The screen is short of memory (js/core.js memoryLow, the page asks): Samsung TVs of 1.1 to 1.6 GB closed APL TV
+   with 20 to 60 MB free (crash reports #399, #477…), and the guide of thousands of channels stayed here half an hour while a
+   channel played. A guide not used for a minute whose copy is on the screen's storage leaves memory (loadXmltv reads it
+   back; one read back stays 10 minutes after its last use: reading it takes memory too). Says what this helper holds: the next report tells whether it is what weighs. */
+function ease() {
+    var n = 0, left = 0, m = {};
+    Object.keys(epgCache).forEach(function (k) {
+        var c = epgCache[k];
+        if (!c || c.waiting || guideBusy[k] || c.ram || !c.saved || Date.now() - (c.used || c.at) < (c.back ? 600000 : 60000)) { left++; return; }
+        guideClose(c); delete epgCache[k]; n++;
+    });
+    try { m = process.memoryUsage(); } catch (e) {}
+    return { ok: 1, rss: Math.round((m.rss || 0) / 1048576), heap: Math.round((m.heapUsed || 0) / 1048576), freed: n, guides: left };
+}
 /* A guide whose server only lets some players in: the name the app learned for it (core.js), or VLC after a
    refusal (403) under APL TV's own name */
 var epgUa = {}, VLC_UA = "VLC/3.0.21 LibVLC/3.0.21";
@@ -4907,6 +4989,7 @@ function guideSave(entry, name) {
                 chans[id] = [Array.prototype.slice.call(c.s), Array.prototype.slice.call(c.e), c.t, Array.prototype.slice.call(c.o), Array.prototype.slice.call(c.l), c.w];
             });
             require("fs").writeFileSync(dir + "/" + name + ".idx", JSON.stringify({ v: 1, at: entry.at, from: entry.from, to: entry.to, count: entry.count, names: entry.names, icons: entry.icons, chans: chans }));
+            entry.saved = true;
         } catch (e) { log("epg: index not saved: " + e.message); }
     }, 2000);
 }
@@ -4919,7 +5002,7 @@ function guideRead(name, stale) {
         if (Date.now() - st.mtime.getTime() > max) return null;
         var j = JSON.parse(fs.readFileSync(dir + "/" + name + ".idx", "utf8"));
         if (!j || j.v !== 1 || !j.chans || Date.now() - j.at > max) return null;
-        var entry = { at: j.at, from: j.from, to: j.to, count: j.count || 0, names: j.names || {}, icons: j.icons || {}, idx: {}, fd: fs.openSync(dir + "/" + name + ".dat", "r"), waiting: null };
+        var entry = { at: j.at, from: j.from, to: j.to, count: j.count || 0, names: j.names || {}, icons: j.icons || {}, idx: {}, fd: fs.openSync(dir + "/" + name + ".dat", "r"), waiting: null, saved: true };
         Object.keys(j.chans).forEach(function (id) {
             var a = j.chans[id];
             entry.idx[id] = { n: a[0].length, s: Int32Array.from ? Int32Array.from(a[0]) : new Int32Array(a[0]), e: Int32Array.from ? Int32Array.from(a[1]) : new Int32Array(a[1]),
@@ -4946,7 +5029,7 @@ function loadXmltv(target, cb, fresh, stale, win) {
     if (c && c.waiting) { c.waiting.push(cb); return; }
     var name = guideFile(target), back = c || fresh ? null : guideRead(name, stale);
     if (back) {
-        back.used = Date.now();
+        back.used = Date.now(); back.back = true;
         epgCache[target] = back;
         c = back;
         log("epg: " + back.count + " programmes, " + Object.keys(back.idx).length + " channels, read back from the screen's storage" + (Date.now() - back.at > GUIDE_FRESH_MS ? " (" + Math.round((Date.now() - back.at) / 60000) + " min old)" : ""));
@@ -6673,7 +6756,7 @@ function radioScript(o) {
 }
 
 function handler(req, res) {
-    stopLater();
+    if (String(req.url).split("?")[0] !== "/ease") stopLater();      // (3.8.3) asked while memory is short: a helper nobody uses still stops
     var u = req.url || "/", path = u.split("?")[0], q = query(u), local = isLocal(req);
     if (!originOk(req)) { log("refused a request from a website: " + String(req.headers.origin).slice(0, 80)); res.writeHead(403); res.end(); return; }
     if (devLog && req.headers.origin && !seenOrigins[req.headers.origin] && Object.keys(seenOrigins).length < 6) { seenOrigins[req.headers.origin] = 1; log("origin seen: " + req.headers.origin); }
@@ -6682,6 +6765,7 @@ function handler(req, res) {
 
     // (2.4.2) mem: the TV's memory in MB (LG: Light Mode's Automatic, js/core.js TV.LOW_RAM)
     if (path === "/ping") { send(res, 200, { ok: 1, v: VERSION, session: !!session, bt: 1, upd: 1, card: 1, copy: __dirname === SVC_DIR ? 1 : 0, mem: totalMB() }); return; }
+    if (path === "/ease") { if (!local) { send(res, 403, { error: "local only" }); return; } send(res, 200, ease()); return; }
     // (2.0) LG: the new package named by update.json, its signature checked with APL TV's key; the page then has the
     // Homebrew Channel download it, check its SHA-256 and install it (js/updater.js ipkUpdate)
     if (path === "/svc/ipk") {
@@ -7017,6 +7101,16 @@ function handler(req, res) {
             try { b = JSON.parse(body); } catch (e) {}
             if (!b || !/^https?:\/\//i.test(b.url || "") || !Array.isArray(b.names)) { send(res, 400, { error: "bad request" }); return; }
             who(String(b.url), b.names.slice(0, 6).map(function (n) { return String(n || "").replace(/[\r\n]/g, " ").slice(0, 200); }), function (r) { send(res, 200, r); });
+        });
+        return;
+    }
+    // (3.8.3, #246) js/player.js piecesWhy: the pieces of an HLS stream, refused
+    if (path === "/hls/why" && req.method === "POST") {
+        readBody(req, 20000, function (body) {
+            var b = null;
+            try { b = JSON.parse(body); } catch (e) {}
+            if (!b || !/^https?:\/\//i.test(b.url || "") || !Array.isArray(b.names)) { send(res, 400, { error: "bad request" }); return; }
+            hlsWhy(String(b.url), b.names.slice(0, 6).map(function (n) { return String(n || "").replace(/[\r\n]/g, " ").slice(0, 200); }), function (r) { send(res, 200, r); });
         });
         return;
     }

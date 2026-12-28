@@ -145,6 +145,17 @@
             TV.log("multiview: tile " + this.i + " with ExoPlayer");
             return;
         }
+        // (3.8.3, #221) a computer: a server whose certificate is not valid is let in here too, once (js/player.js deskWhy)
+        var W = global.APLDesktop, said = onErr;
+        if (W && W.why && !o.again) onErr = function (e) {
+            if (self.asked || self.v !== v) { if (!self.asked) said(e); return; }
+            self.asked = true;
+            W.why(String(url)).then(null, function () { return null; }).then(function (a) {
+                self.asked = false;
+                if (self.v !== v) return;
+                if (a && a.again) { o.again = true; self.play(url, r, said, o); self.sound(self.i === audio); } else said(e);
+            });
+        };
         var v = this.v = el("video", "pvideo");
         v.muted = true; v.autoplay = true;
         v.style.left = r[0] + "px"; v.style.top = r[1] + "px"; v.style.width = r[2] + "px"; v.style.height = r[3] + "px";
@@ -247,7 +258,7 @@
             if (!s) t.innerHTML = "<div class='mvt__empty'><div class='mvt__plus'>" + TV.icon("plus", 44) + "</div><span>" + esc(T("Add a channel or a video")) + "</span></div>";
             else {
                 t.innerHTML = "<div class='mvt__label'><span class='mvt__audio'>" + TV.icon("speaker", 22) + "</span><span>" + esc(nameOf(s)) + "</span></div>" +
-                    (s.err ? "<div class='mvt__err'>" + esc(s.vod ? T("This screen cannot play one more video at once.") : T("This screen cannot play one more channel at once.")) + "</div>" : "");
+                    (s.err ? "<div class='mvt__err'>" + esc(TV.WEBOS ? T("LG TVs play one video at a time.") : s.vod ? T("This screen cannot play one more video at once.") : T("This screen cannot play one more channel at once.")) + "</div>" : "");
             }
             // (3.8.2) paused by you: said in its middle, its controls gone
             if (s && s.vod && !s.err && heldAt(i)) t.appendChild(el("div", "mvt__held", TV.icon("pause", 40)));
@@ -273,8 +284,10 @@
             TV.player.play(D.streamUrl(s.ch), { live: true, rect: r, onError: function (e) { TV.log("multiview main: " + e); } });
             D.pushRecent(s.ch.id);
         } else {
-            players[i] = players[i] || new Extra(i);
-            players[i].play(D.streamUrl(s.ch), r, function (e) { TV.log("multiview tile " + i + ": " + e); if (slots[i] === s && !s.err) { s.err = true; draw(); } }, { top: layout === OVER });
+            var x = players[i] = players[i] || new Extra(i), url = D.streamUrl(s.ch), other = TV.player.address ? TV.player.address(url) : null;
+            var go = function (u) { x.play(u, rects()[i] || r, function (e) { TV.log("multiview tile " + i + ": " + e); if (slots[i] === s && !s.err) { s.err = true; draw(); } }, { top: layout === OVER }); };
+            if (!other) { go(url); return; }
+            other.then(function (u) { if (open && slots[i] === s && i !== main && players[i] === x) { go(u); applySound(); } });
         }
     }
     /* (2.3) a movie or an episode: its episode found first (a series), then the main player (it asks the real link itself)

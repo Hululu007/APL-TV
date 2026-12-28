@@ -364,7 +364,8 @@
                 esc(T("S{s} E{e}", { s: start.ep.season, e: start.ep.episode }) + " · " + T("{n} min left", { n: Math.max(1, Math.round((er.dur - er.pos) / 60)) })) + "</span>"));
         }
         var btnsEl = el("div", "detail__btns"), btns = [], acts = [];
-        function add(cls, html, act) { var b = el("div", "btn" + (cls ? " " + cls : ""), html); btnsEl.appendChild(b); btns.push(b); acts.push(act); }
+        // (3.8.3) tip: js/tips.js, the feature a small bubble names when you come near this button
+        function add(cls, html, act, tip) { var b = el("div", "btn" + (cls ? " " + cls : ""), html); if (tip) b.setAttribute("data-tip", tip); btnsEl.appendChild(b); btns.push(b); acts.push(act); }
         if (it.kind === "movie") {
             if (r && r.pos > D.BEGUN && !r.done) {
                 add("btn--primary", TV.icon("play", 28) + esc(T("Resume")), function () { play(it, r.pos); });
@@ -434,7 +435,7 @@
         if (it.kind === "series" && m.tmdbId && m.seasons) add("", TV.icon(TV.supporter() ? "grid" : "lock", 28) + esc(T("Ratings")), function () {
             if (!TV.supporter()) { TV.becomeSupporter(T("The map of episode ratings")); return; }
             ratingsMap(it, m);
-        });
+        }, "ratings");
         if (TV.opinions) TV.opinions.offer(add, it, it.kind === "series" ? allEps() : null, mainEl);          // (3.0) js/opinions.js: what people say, once it is watched
         var inl = D.inMyList(it.id);
         add("", TV.icon(inl ? "check" : "plus", 28) + esc(T("My List")), function () {

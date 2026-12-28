@@ -380,4 +380,6 @@ html.has-tx .give__m { font-size: calc(28px * var(--tx, 1)); }
 html.has-tx.is-portrait .give__m { font-size: calc(30px * var(--tx, 1)); }
 html.has-tx.is-wide .give__m { font-size: calc(25px * var(--tx, 1)); }
 html.has-tx .view--guide.is-gxl.is-compact.is-compact .grow__name { font-size: calc(22px * var(--tx, 1)); }
+html.has-tx .tip__n { font-size: calc(25px * var(--tx, 1)); }
+html.has-tx .tip__t { font-size: calc(22px * var(--tx, 1)); }
 /* ---- end of the generated spacing ---- */

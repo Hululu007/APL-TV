@@ -27,7 +27,7 @@
 
     /* ---------- what is synced: the person's own data, not this screen's (caches, picture mode, light mode…) ---------- */
     // (the playlists, "sources", and the keys, "debrid", "tmdbKey", "plexTv", stay on each screen)
-    var SYNC = /^(prefs|profiles|names|favs|resume|resumeForgot|mylist|likes|recent|recentSearches|reminders|subDelay|hidden|hiddenChans|chanGroups|stremioPicks|stremioLib|kidsPick|learnWords|tickets|impSeen|chanVol|watchlog|family|waiting|podcasts)(@[A-Za-z0-9_-]+)?$/;
+    var SYNC = /^(prefs|profiles|names|favs|resume|resumeForgot|mylist|likes|recent|recentSearches|reminders|subDelay|hidden|hiddenChans|chanGroups|stremioPicks|stremioLib|kidsPick|learnWords|tickets|impSeen|chanVol|watchlog|family|waiting|podcasts|ownLove)(@[A-Za-z0-9_-]+)?$/;
     var RELOAD = /^(profiles|hidden|hiddenChans|chanGroups|sources|debrid|tmdbKey)(@|$)/;    // read at start: a restart shows them
     /* (2.1.1) Your playlists, accounts and keys, only on the screens where Sync Playlists and Accounts is on (a setting of
        each screen, off at first). A screen with it off neither sends nor takes them: what the others sent stays on the
@@ -969,7 +969,7 @@
        here with a code of 10 letters and digits (AES-GCM, a key from the code), kept by the server one hour under the
        code's fingerprint, given once. The new screen types the code, opens the box and takes it all, then restarts.
        A computer can also keep it in a file. This screen's own settings (picture mode, sound delay…) stay out. */
-    var MOVE = /^(sources|debrid|tmdbKey|plexTv|trakt|prefVersion|virtItems)(@[A-Za-z0-9_-]+)?$/;
+    var MOVE = /^(sources|debrid|tmdbKey|plexTv|trakt|simkl|prefVersion|virtItems)(@[A-Za-z0-9_-]+)?$/;
     function moveKey(k) { return SYNC.test(k) || MOVE.test(k); }
     function packAll() {
         var keys = {}, n = 0;
