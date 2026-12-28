@@ -5,6 +5,22 @@
    Formal address without "você", "a + infinitive", sentence case for labels.
    ============================================================ */
 window.TV_LANG_PTPT = {
+    "Back, Play and Forward": "Recuar, Reproduzir e Avançar",
+    "Three buttons under the timeline of a movie or an episode, and around Pause in Live TV.": "Três botões por baixo da linha do tempo de um filme ou episódio, e ao lado de Pausa na TV em direto.",
+    "OK on an Episode": "OK num episódio",
+    "Tap on an Episode": "Tocar num episódio",
+    "Show It First: the episode goes to the top of the page, with Play, its versions and its other buttons. Play It: it starts at once.": "Mostrar primeiro: o episódio vai para o topo da página, com Reproduzir, as suas versões e os outros botões. Reproduzir: começa de imediato.",
+    "When APL Launcher knows everyone here, APL TV opens on the profile in use there and asks nothing.": "Quando o APL Launcher conhece todos aqui, o APL TV abre no perfil em uso lá e não pergunta nada.",
+    "Someone here has no profile in APL Launcher, so APL TV asks who's watching, with this profile first.": "Alguém aqui não tem perfil no APL Launcher: o APL TV pergunta quem está a ver, com este perfil primeiro.",
+    "A part of APL TV on this TV is still from before 2.0 and can't update itself, so YouTube channels don't work here. Install APL TV once again the way you first installed it (APL Launcher Setup, Apps2Samsung, or its .ipk on LG). Your playlists and settings stay.": "Uma parte do APL TV nesta TV ainda é anterior à 2.0 e não consegue atualizar-se, por isso os canais do YouTube não funcionam aqui. Instale o APL TV mais uma vez da forma como o instalou da primeira vez (APL Launcher Setup, Apps2Samsung ou o .ipk na LG). As suas listas e definições ficam.",
+    "Search Again": "Pesquisar de novo",
+    "OK: full screen · Hold OK: favorites": "OK: ecrã inteiro · Mantenha OK premido: favoritos",
+    "Your video goes on in the corner": "O seu vídeo continua no canto",
+    "Your video closes": "O seu vídeo fecha",
+    "Order of the Tabs": "Ordem dos separadores",
+    "The tabs in the order you want: your media server first, for example.": "Os separadores pela ordem que quiser: o seu servidor multimédia primeiro, por exemplo.",
+    "Search and Settings stay at the end.": "Pesquisar e Definições ficam no fim.",
+    "Nothing here for this title": "Não há nada aqui para este título",
   "Your addons gave no link for this channel.": "Os seus complementos não deram nenhuma ligação para este canal.",
   "The channels of an addon get their address each time they play: they cannot be recorded.": "Os canais de um complemento recebem o endereço sempre que são reproduzidos: não podem ser gravados.",
   "The live channels and matches of your addons, in Live TV, Search and Sports.": "Os canais em direto e os jogos dos seus complementos, em TV em direto, Pesquisa e Desporto.",

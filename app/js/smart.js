@@ -310,17 +310,22 @@
         },
 
         /* Text compared for search: lower case, no accents, no punctuation */
-        fold: fold
+        fold: function (s) { return fold(s, FOLD_OUT); },
+        /* (3.8.7) The same with every alphabet's letters kept (Chinese, Japanese, Korean, Thai, Hindi…): two titles compared,
+           and Search. fold leaves them out, so every Chinese movie of a year was the same title, on one cover */
+        foldAll: function (s) { return fold(s, FOLD_OUT_ALL); }
     };
-    function fold(s) {
+    var FOLD_OUT = /[^a-z0-9+\u0370-\u03FF\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0750-\u077F]+/g;
+    var FOLD_OUT_ALL = /[^a-z0-9+\u0370-\u03FF\u0400-\u04FF\u0530-\u05FF\u0600-\u06FF\u0750-\u077F\u0900-\u0963\u0966-\u11FF\u1780-\u17FF\u3041-\u3096\u30A1-\u30FA\u30FC\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]+/g;
+    function fold(s, out) {
             s = String(s || "").toLowerCase();
             s = s.replace(FOLD_RE, function (c) { return FOLD[c]; });    // "Wisła", "Cœur", "Bodø" were "wis a", "c ur", "bod"
-            try { s = s.normalize("NFD").replace(/[̀-ͯ]/g, ""); } catch (e) {}
+            try { s = s.normalize("NFD").replace(/[̀-ͯ\u3099\u309A]/g, ""); } catch (e) {}
             /* Arabic (asked on Reddit): one form per letter, as people type them (the hamza and madda forms of alef,
                taa marbuta, alef maqsura), no vowel marks nor stretching; its punctuation a space. Arabic, Greek,
                Cyrillic and Hebrew letters are kept (only a-z and 0-9 were: an Arabic title folded to nothing). */
             s = s.replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[\u0622\u0623\u0625\u0671]/g, "\u0627").replace(/\u0629/g, "\u0647").replace(/\u0649/g, "\u064A")
                  .replace(/[\u060C\u061B\u061F\u066A-\u066D\u06D4]/g, " ");
-            return s.replace(/[^a-z0-9+\u0370-\u03FF\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0750-\u077F]+/g, " ").trim();
+            return s.replace(out, " ").trim();
     }
 })(window);

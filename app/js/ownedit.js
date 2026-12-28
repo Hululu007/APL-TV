@@ -23,7 +23,7 @@
     // a title once, whatever its versions
     function once(l) {
         var seen = {}, out = [];
-        l.forEach(function (x) { if (!isVod(x)) return; var k = x.kind + TV.smart.fold(O.nameOf(x)) + ":" + (x.year || ""); if (!seen[k]) { seen[k] = 1; out.push(x); } });
+        l.forEach(function (x) { if (!isVod(x)) return; var k = x.kind + TV.smart.foldAll(O.nameOf(x)) + ":" + (x.year || ""); if (!seen[k]) { seen[k] = 1; out.push(x); } });
         return out;
     }
 

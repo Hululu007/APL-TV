@@ -401,7 +401,8 @@
        stops in a day) after a freeze, since that version no longer makes Android wait for the device's storage. */
     // (3.8.2) every Android device: what a pause keeps is no longer in the cache Android empties, the moment of the pause is kept, a movie's controls in Multiview
     // (3.8.4, #483) opened again right after an update, the app waits for the one of before to be gone (it closed)
-    var APP_MIN = "2.5.7", APP_LAST = "3.8.4";
+    // (3.8.7, #223) a phone, a foldable or a tablet: Multiview on the whole screen held sideways; every device: a YouTube link goes to SmartTube or YouTube before the browser
+    var APP_MIN = "2.5.7", APP_LAST = "3.8.7";
     function appBelow(v) { return TV.ANDROID && !TV.IOS && !store() && !!U.installed && U.cmp(U.installed, v) < 0; }
     function newerApp() { return appBelow(APP_LAST); }
     function oldApp() { return appBelow(APP_MIN) || newerApp() && !!TV.crash && TV.crash.froze(); }

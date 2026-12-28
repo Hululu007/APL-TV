@@ -44,12 +44,22 @@
     /* (3.8.1, #223) 7: two of the same size, one above the other. On a phone, a foldable or a tablet it follows the screen as it is
        held (the others turn it sideways): upright, each is as wide as the screen */
     var STACK = 7;
-    function turnPhone() { if (TV.PHONE && TV.videoTurn) TV.videoTurn(layout !== STACK); }
+    function turnPhone() {
+        if (TV.wholePage) TV.wholePage(layout === STACK);          // (3.8.7) before the turn: the player's page is 16:9 again
+        if (TV.PHONE && TV.videoTurn) TV.videoTurn(layout !== STACK);
+    }
+    function sideways() { var F = TV.player.FULL || [0, 0, 1920, 1080]; return layout === STACK && !!TV.PHONE && F[2] * 9 > F[3] * 16 + 40; }
     // the page's size: 1920 x 1080 on a TV, the whole window on a computer of another shape (TV.player.FULL)
     function rects() {
         var F = TV.player.FULL || [0, 0, 1920, 1080], W = F[2], H = F[3], w = Math.round(W / 2), h = Math.round(H / 2);
         if (layout === 2) return [[0, Math.round(H / 4), w, h], [w, Math.round(H / 4), W - w, h]];
         if (layout === STACK) {
+            /* (3.8.7, #223: "turned sideways, both become much smaller") a phone held sideways is wider than 16:9: side by side,
+               each one is bigger there */
+            if (sideways()) {
+                var fl = TV.safe.left || 0, lw = Math.round((W - fl - (TV.safe.right || 0)) / 2), lh = Math.round(lw * 9 / 16), ly = Math.round((H - lh) / 2);      // clear of the camera
+                return [[fl, ly, lw, lh], [fl + lw, ly, lw, lh]];
+            }
             var F2 = TV.PORTRAIT ? TV.safe : { top: 0, bottom: 0 }, room = H - F2.top - F2.bottom, sw = Math.min(W, Math.floor(room / 2 * 16 / 9)), sh2 = Math.round(sw * 9 / 16), sx = Math.round((W - sw) / 2), sy = F2.top + Math.round((room - sh2 * 2) / 2);
             return [[sx, sy, sw, sh2], [sx, sy + sh2, sw, sh2]];
         }
@@ -516,6 +526,7 @@
         closeCtl();
         if (picker) picker.close();                // (3.6) closed with its list open (another page asked for): the list too
         clearTimeout(followTimer); clearTimeout(namesTimer); namesOf = "";
+        if (TV.wholePage) TV.wholePage(false);
         if (!toFull && TV.PHONE && TV.videoTurn) TV.videoTurn(false);
         for (var i = 0; i < 4; i++) if (players[i]) players[i].stop();
         if (TV.player.setMuted) TV.player.setMuted(false);
@@ -610,7 +621,9 @@
         if (found < wanted) TV.toast(T("{n} of its channels are not in your lists now.", { n: wanted - found }));
     }
     /* A channel's menu (Live TV, the Guide, Home, the player): Watch in Multiview, and the saved ones */
+    // (3.8.7) not on an LG, which plays one video at a time, whatever the app: its lines led to a tile that said so
     function items(ch, before) {
+        if (TV.WEBOS) return [];
         var out = [{ label: T("Watch in Multiview"), icon: "grid", run: function () { if (before) before(); openMv([ch]); } }];
         var l = list();
         if (l.length) out.push({ label: T("Saved Multiviews"), icon: "grid", run: function () {
@@ -627,7 +640,7 @@
     /* (2.3) A movie's or a series' menu (OK held on a title, the player's menu): Watch in Multiview. A series: the
        episode given (the player's, the page's), else the one you are on, else the first one not watched. */
     function titleItem(it, o, before) {
-        if (!it || (it.kind !== "movie" && it.kind !== "series") || /^(rec|replay):/.test(String(it.id))) return null;
+        if (TV.WEBOS || !it || (it.kind !== "movie" && it.kind !== "series") || /^(rec|replay):/.test(String(it.id))) return null;
         o = o || {};
         return { label: T("Watch in Multiview"), icon: "grid", run: function () {
             if (before) before();
@@ -768,7 +781,8 @@
             }
             if (layout === PAIR && (code === K.UP || code === K.DOWN)) { TV.sound.edge(); return; }
             if (layout === STACK && (code === K.UP || code === K.DOWN || code === K.LEFT || code === K.RIGHT)) {
-                if (code === K.LEFT || code === K.RIGHT || (focus === 1) === (code === K.DOWN)) { TV.sound.edge(); return; }
+                var wide = sideways();                         // (3.8.7) side by side while the phone is sideways
+                if ((wide ? code === K.UP || code === K.DOWN : code === K.LEFT || code === K.RIGHT) || (focus === 1) === (code === (wide ? K.RIGHT : K.DOWN))) { TV.sound.edge(); return; }
                 focus = 1 - focus; TV.sound.tick(); draw(); followSoon(); return;
             }
             // (3.6) the small one is below and on the right of the big one's middle

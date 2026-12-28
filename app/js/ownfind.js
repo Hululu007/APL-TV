@@ -113,7 +113,8 @@
         function worth(t) { var n = 0; for (var i = t; i < 3; i++) n += a[i].length + 3 * b[i].length; return n; }
         function pick(g) { return g.slice(from).reduce(function (o, l) { return o.concat(l); }, []).sort(function (x, y) { return x.id < y.id ? -1 : x.id > y.id ? 1 : 0; }); }
         var mixed = a[0].length + b[0].length > 0;
-        if (mixed) from = worth(2) >= SURE ? 2 : worth(1) >= FEW ? 1 : 0;
+        // (3.8.7, #249) the ones that say no language join yours when there are few, unless most of your playlists is in another language: they are its own then
+        if (mixed) from = worth(2) >= (D.mostlyHere() ? SURE : FEW) ? 2 : worth(1) >= FEW ? 1 : 0;
         return { m: pick(a), s: pick(b), few: mixed && from > 0, other: mixed && !from };
     }
     // one version of each title, by what it speaks: [another language, nobody says, yours]
@@ -121,7 +122,7 @@
         var by = {}, keys = [], out = [[], [], []];
         list.forEach(function (x) {
             if (!x || x.virtual) return;
-            var k = S.fold(x.title || x.name) + ":" + (x.year || "");
+            var k = S.foldAll(x.title || x.name) + ":" + (x.year || "");
             if (!by[k]) { by[k] = []; keys.push(k); }
             if (by[k].indexOf(x) < 0) by[k].push(x);
         });
@@ -286,7 +287,7 @@
         var got = parts;
         // (3.8.5, #249) a topic your playlists have in other languages only leaves the channel to the ones they have in yours
         if (D.speaksHere() && parts.some(function (p) { return !p.other && p.m.length + p.s.length; })) parts = parts.map(function (p) { return p.other ? { m: [], s: [] } : p; });
-        function mine(l) { return l.filter(function (x) { var k = x.kind + S.fold(x.title || x.name) + ":" + (x.year || ""); return seen[k] ? false : (seen[k] = 1); }); }
+        function mine(l) { return l.filter(function (x) { var k = x.kind + S.foldAll(x.title || x.name) + ":" + (x.year || ""); return seen[k] ? false : (seen[k] = 1); }); }
         r = { m: [], s: [], lanes: parts.map(function (p, i) { return { w: ids[i] === "other" ? 0.4 : tp[ids[i]] > 1 ? 3 : 1, m: mine(p.m), s: mine(p.s) }; }) };
         r.lanes.forEach(function (l) { r.m = r.m.concat(l.m); r.s = r.s.concat(l.s); });
         r.all = r.m.concat(r.s);
@@ -357,7 +358,7 @@
         var a = String(p || "").split("~");
         return a.length < 4 ? null : { kind: a[0].charAt(0) === "s" ? "series" : "movies", id: a[0].slice(1), t: a[1], y: parseInt(a[2], 10) || 0, tmdb: parseInt(a[3], 10) || 0 };
     }
-    function same(x, r) { return S.fold(short(x.title || x.name)) === S.fold(r.t) || (!!r.tmdb && +x.tmdb === r.tmdb); }
+    function same(x, r) { return S.foldAll(short(x.title || x.name)) === S.foldAll(r.t) || (!!r.tmdb && +x.tmdb === r.tmdb); }
     /* the titles of a list of yours that are here now, in its order; the ones whose number changed come a moment later */
     function picks(list) {
         var n = known(), out = [], lost = [], seen = {}, i;
@@ -395,7 +396,7 @@
     function indexOf(list) {
         if (list._ix && list._ix.n === list.length) return list._ix;
         var ix = { n: list.length, id: {}, name: {} };
-        list.forEach(function (p) { var r = read(p); if (r) { ix.id[r.id] = p; ix.name[r.kind + S.fold(r.t)] = p; } });
+        list.forEach(function (p) { var r = read(p); if (r) { ix.id[r.id] = p; ix.name[r.kind + S.foldAll(r.t)] = p; } });
         Object.defineProperty(list, "_ix", { value: ix, configurable: true, enumerable: false });
         return ix;
     }
@@ -404,7 +405,7 @@
         if (!list || !list.length || !x) return "";
         var ix = indexOf(list), p = ix.id[x.id], r;
         if (p) return p;
-        p = ix.name[(x.kind === "series" ? "series" : "movies") + S.fold(short(x.title || x.name))];
+        p = ix.name[(x.kind === "series" ? "series" : "movies") + S.foldAll(short(x.title || x.name))];
         r = p && read(p);
         return r && (!r.y || !x.year || Math.abs(r.y - x.year) < 2) ? p : "";
     }

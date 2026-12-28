@@ -328,7 +328,7 @@
         body.appendChild(inn); panel.appendChild(tabsEl); panel.appendChild(body);
         [glowA, glowB, hole, board, panel].forEach(function (e) { root.appendChild(e); });
         document.body.appendChild(root);
-        root.addEventListener("click", function (e) { if (v && TV.TOUCH) touched(e.target); });
+        root.addEventListener("click", function (e) { if (v && (TV.TOUCH || TV.POINTER)) touched(e.target); });
         // (scrolled by a finger or a wheel, not by our own keys)
         body.addEventListener("scroll", function () { if (v && TV.TOUCH && Date.now() - TV.keyAt > 500) { v.y = body.scrollTop; edges(); } });
     }

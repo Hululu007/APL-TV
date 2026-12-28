@@ -182,7 +182,7 @@
         return -1;
     }
     function shelf(dir) { return SHELF.test(N.words(dir)); }
-    function fold(s) { return TV.smart && TV.smart.fold ? TV.smart.fold(s) : String(s || "").toLowerCase(); }
+    function fold(s) { return TV.smart && TV.smart.foldAll ? TV.smart.foldAll(s) : String(s || "").toLowerCase(); }
     // 1: one name has all the words of the other; 2: it is made of its first letters ("BB" for "Breaking Bad"): the same show
     function alike(a, b) {
         var x = fold(a).split(/[^a-z0-9\u00c0-\uffff]+/).filter(Boolean), y = fold(b).split(/[^a-z0-9\u00c0-\uffff]+/).filter(Boolean), sm;

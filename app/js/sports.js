@@ -1090,7 +1090,7 @@
         var mv = [{ ch: l[0], label: name }], seen = {};
         seen[l[0].id] = 1;
         sl.ms.forEach(function (m) { var c = chansOf(m).filter(function (x) { return !seen[x.id]; })[0]; if (c && mv.length < 4 && isLive(m)) { seen[c.id] = 1; mv.push({ ch: c, label: [mvLabel(m), c.name].filter(Boolean).join(" · ") }); } });
-        if (mv.length > 1 && TV.multiview) items.push({ label: T("Watch the Konferenz in Multiview"), icon: "grid", run: function () { TV.multiview.open(mv); } });
+        if (mv.length > 1 && TV.multiview && !TV.WEBOS) items.push({ label: T("Watch the Konferenz in Multiview"), icon: "grid", run: function () { TV.multiview.open(mv); } });
         var rec = TV.rec ? TV.rec.matchItem(l[0], name, sl.start) : null;
         if (rec) items.push(rec);
         TV.menu(name, items);
@@ -3478,7 +3478,7 @@
             // (3.0) js/matchview.js: the channel with the match beside it
             if (isLive(m) && !m.ev && TV.matchview && TV.matchview.on()) btn(TV.icon(TV.supporter() ? "matchview" : "lock", 28) + esc(T("Match View")), function () { TV.matchview.fromPage(m, function () { play(0); }); }, false, "matchview");
             if (sheet.qAll && sheet.qAll.length > 6) btn(TV.icon("quality", 28) + esc(T("Quality") + " · " + (sheet.qf ? qBandName(sheet.qf) : T("All"))), qualityFilter);
-            if (isLive(m) && liveWithTv().some(function (x) { return x.id !== m.id; })) { var mi = mvItem(m); btn(TV.icon("grid", 28) + esc(mi.label), mi.run); }
+            if (!TV.WEBOS && isLive(m) && liveWithTv().some(function (x) { return x.id !== m.id; })) { var mi = mvItem(m); btn(TV.icon("grid", 28) + esc(mi.label), mi.run); }
         }
         // (2.4, #141) its competition's Konferenz, when a channel shows it
         var sl = !st.done && confOn() ? confOf(m) : null;
@@ -3782,7 +3782,7 @@
     function matchMenu(m) {
         var chans = chansOf(m), items = [{ label: T("Match Details"), icon: "info", run: function () { openMatch(m); } }];
         if (chans.length) items.push({ label: T("Watch on {name}", { name: chans[0].name }), icon: "play", run: function () { behindTake(); TV.live.play(chans[0], chans); } });
-        if (isLive(m) && chans.length) items.push(mvItem(m));
+        if (!TV.WEBOS && isLive(m) && chans.length) items.push(mvItem(m));
         // (2.0, n°10) recorded to the drive, on its first channel
         var rec = TV.rec && chans.length && m.state !== "post" ? TV.rec.matchItem(chans[0], mvLabel(m), m.start) : null;
         if (rec) items.push(rec);

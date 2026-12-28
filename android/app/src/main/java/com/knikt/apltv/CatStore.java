@@ -70,10 +70,10 @@ final class CatStore {
         } catch (Exception e) { return null; }
     }
 
-    /* ---------- js/smart.js fold, the same (the page asks with words folded that way) ---------- */
-    private static final Pattern MARKS = Pattern.compile("[\u0300-\u036f]"), AR_MARKS = Pattern.compile("[\u064B-\u065F\u0670\u0640]"),
+    /* ---------- js/smart.js foldAll, the same (the page asks with words folded that way) ---------- */
+    private static final Pattern MARKS = Pattern.compile("[\u0300-\u036f\u3099\u309A]"), AR_MARKS = Pattern.compile("[\u064B-\u065F\u0670\u0640]"),
         AR_ALEF = Pattern.compile("[\u0622\u0623\u0625\u0671]"), AR_PUNCT = Pattern.compile("[\u060C\u061B\u061F\u066A-\u066D\u06D4]"),
-        OTHER = Pattern.compile("[^a-z0-9+\u0370-\u03FF\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0750-\u077F]+");
+        OTHER = Pattern.compile("[^a-z0-9+\u0370-\u03FF\u0400-\u04FF\u0530-\u05FF\u0600-\u06FF\u0750-\u077F\u0900-\u0963\u0966-\u11FF\u1780-\u17FF\u3041-\u3096\u30A1-\u30FA\u30FC\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]+");
     static String fold(String s) {
         if (s == null) return "";
         // most names are plain letters: no Normalizer and no patterns for them (they made a 786,000 title list twice as slow)

@@ -100,7 +100,7 @@
         var lands = (how && how.lands || []).map(function (c) { return String(c).toUpperCase(); }), min = how && how.min || 0;
         var same = (results || []).filter(function (r) {
             if (r.media_type !== "tv" && (kind || r.media_type !== "movie")) return false;
-            return [r.title, r.name, r.original_title, r.original_name].filter(Boolean).map(S.fold).indexOf(fold) >= 0;
+            return [r.title, r.name, r.original_title, r.original_name].filter(Boolean).map(S.foldAll).indexOf(fold) >= 0;
         });
         function ofHere(r) { return r.media_type === "tv" && (r.origin_country || []).some(function (c) { return lands.indexOf(c) >= 0; }); }
         var known = same.filter(function (r) { return (r.vote_count || 0) >= 5 || (r.popularity || 0) >= 8; })[0], here = same.filter(ofHere)[0];
@@ -111,7 +111,7 @@
     function showName(t) { var m = /^(.{5,}?)\s*(?::| [\-–|] )\s*\S/.exec(t); return m ? m[1].trim() : ""; }
     function progArt(raw, how) {
         if (!on()) return Promise.resolve("");
-        var t = progName(raw), fold = S.fold(t), lands = how && how.lands || [], key = fold + (lands.length ? "|" + lands.join() + (how.min && how.min < 75 ? "<" : "") : "");
+        var t = progName(raw), fold = S.foldAll(t), lands = how && how.lands || [], key = fold + (lands.length ? "|" + lands.join() + (how.min && how.min < 75 ? "<" : "") : "");
         if (fold.length < 3) return Promise.resolve("");
         if (!progMem) progMem = TV.load("progArt", {}) || {};
         if (key in progMem) return Promise.resolve(progMem[key]);
@@ -128,7 +128,7 @@
             });
         };
         look(job.t, job.fold, "", job.how).then(function (hit) {
-            var head = hit || !job.how || !(job.how.lands || []).length ? "" : showName(job.t), f = S.fold(head);
+            var head = hit || !job.how || !(job.how.lands || []).length ? "" : showName(job.t), f = S.foldAll(head);
             if (f.length < 5) return hit;
             // the name before the colon says less: a show of the channel's country only
             return look(head, f, "tv", job.how).then(function (r) { return r && (r.origin_country || []).some(function (c) { return job.how.lands.indexOf(c.toLowerCase()) >= 0; }) ? r : null; });
@@ -148,7 +148,7 @@
        ("movie/603"), else of the movie or series with exactly its title. kind "tv": a series only. null: not found */
     var aboutMem = {}, aboutN = 0;
     function progAbout(raw, kind, id, how) {
-        var t = progName(raw), fold = S.fold(t), key = id || kind + ":" + fold + (how ? "|" + (how.lands || []).join() + (how.min && how.min < 75 ? "<" : "") : "");
+        var t = progName(raw), fold = S.foldAll(t), key = id || kind + ":" + fold + (how ? "|" + (how.lands || []).join() + (how.min && how.min < 75 ? "<" : "") : "");
         if (!on() || (!id && fold.length < 3)) return Promise.resolve(null);
         if (aboutMem[key]) return aboutMem[key];
         if (++aboutN > 300) { aboutMem = {}; aboutN = 1; }
@@ -189,7 +189,7 @@
 
     function cacheKey(item) {
         var t = S.title(item.name || item.title);
-        return "v5:" + (item.kind === "series" ? "tv" : "movie") + ":" + S.fold(t.title) + ":" + (t.year || item.year || "");
+        return "v5:" + (item.kind === "series" ? "tv" : "movie") + ":" + S.foldAll(t.title) + ":" + (t.year || item.year || "");
     }
 
     /* (2.5.3, #188) Titles, logos and posters: those of your country, not Quebec's for France ("Le corps" for The Body: TMDB
@@ -249,8 +249,8 @@
         if (!item || !item.poster || item.virtual || !d || !d.foreign || (item.kind !== "movie" && item.kind !== "series") || (d.ownInfo && d.ownInfo(item)) || !d.foreign(item)) return false;
         var id = +(item._ref && item._ref.id) || +item.tmdb || 0;
         if (id) return id === +m.tmdbId;
-        var t = S.fold(S.title(item.name || item.title).title), y = +item.year || 0;
-        return !!t && (t === S.fold(m.title || "") || t === S.fold(m.original || "")) && !!y && Math.abs(y - (parseInt(m.year, 10) || 0)) <= 1;
+        var t = S.foldAll(S.title(item.name || item.title).title), y = +item.year || 0;
+        return !!t && (t === S.foldAll(m.title || "") || t === S.foldAll(m.original || "")) && !!y && Math.abs(y - (parseInt(m.year, 10) || 0)) <= 1;
     }
     // the cover to show at once
     function cover(item) { var m = item && known(item); return m && wrongCover(item, m) ? m.poster : item && item.poster || ""; }
@@ -275,12 +275,12 @@
        wins; otherwise the share of words in common, both ways ("Steel Ball Run JoJo" is not "JoJo's Bizarre
        Adventure"); the year must agree when it is known. A doubtful match is refused: no information is
        better than the wrong poster, plot and logo. */
-    function words(s) { return S.fold(s).split(" ").filter(function (w) { return w.length > 1 || /\d/.test(w); }); }
+    function words(s) { return S.foldAll(s).split(" ").filter(function (w) { return w.length > 1 || /\d/.test(w); }); }
     function closeness(title, r, extra) {
-        var ft = S.fold(title), q = words(title), best = 0;
+        var ft = S.foldAll(title), q = words(title), best = 0;
         [r.title || r.name || "", r.original_title || r.original_name || ""].concat(extra || []).forEach(function (c) {
             if (!c) return;
-            if (S.fold(c) === ft) { best = 1; return; }
+            if (S.foldAll(c) === ft) { best = 1; return; }
             var cw = words(c);
             if (!cw.length || !q.length) return;
             var a = 0, b = 0;
@@ -295,10 +295,10 @@
        Titan - Specials") is: the names of the English answer count too, so an exact name in either language, with the
        votes it has, wins over a longer name. alt is asked only when the answer in your language has no exact name. */
     function exactIn(results, title) {
-        var ft = S.fold(title), i, r;
+        var ft = S.foldAll(title), i, r;
         for (i = 0; i < results.length && i < 8; i++) {
             r = results[i];
-            if (S.fold(r.title || r.name || "") === ft || S.fold(r.original_title || r.original_name || "") === ft) return true;
+            if (S.foldAll(r.title || r.name || "") === ft || S.foldAll(r.original_title || r.original_name || "") === ft) return true;
         }
         return false;
     }
@@ -422,6 +422,25 @@
         var t = pick(TV.lang, "Trailer") || pick(TV.lang, "Teaser") || pick("en", "Trailer") || pick("", "Trailer") || pick("", "Teaser");
         return t ? t.key : "";
     }
+    /* (3.8.7, #250) A title's names in every language (TMDB's translations and its other titles), kept a month: its copies
+       in your playlists under another name (js/detail.js askNames). kind: "tv" or "movie" */
+    var namesOf = {};
+    function names(kind, id) {
+        var key = "names:" + kind + ":" + id;
+        if (!namesOf[key]) namesOf[key] = TV.idb.get(key).then(null, function () { return null; }).then(function (saved) {
+            if (saved && saved.n && Date.now() - saved.at < 30 * 86400000) return saved.n;
+            return tmdb("/" + kind + "/" + id, "language=en-US&append_to_response=translations,alternative_titles").then(function (d) {
+                var out = [], seen = {}, other = d.alternative_titles || {};
+                function put(n) { n = String(n || "").trim(); if (n && !seen[n] && out.length < 120) { seen[n] = 1; out.push(n); } }
+                put(d.title || d.name); put(d.original_title || d.original_name);
+                (d.translations && d.translations.translations || []).forEach(function (t) { put(t.data && (t.data.title || t.data.name)); });
+                (other.titles || other.results || []).forEach(function (t) { put(t.title); });
+                TV.idb.set(key, { at: Date.now(), n: out });
+                return out;
+            });
+        }).then(null, function (e) { delete namesOf[key]; TV.log("names of " + kind + " " + id + ": " + (e && e.message)); return []; });
+        return namesOf[key];
+    }
     function detailsHere(kind, id, cover) {
         var lang = TV.askLocale, art = artNow();
         return tmdb("/" + kind + "/" + id, "language=" + lang + "&append_to_response=credits,external_ids,images,videos,keywords" + (art === "orig" || ART_IN[TV.lang] ? ",translations" : "") + "&include_image_language=" + (art === "orig" ? ALL_ART : TV.lang + ",en,null") + "&include_video_language=" + TV.lang + ",en,null").then(function (d) {
@@ -438,7 +457,7 @@
             var quebec = TV.lang === "fr" && art === "FR" ? named(said("fr", "CA")) : "", english = named(said("en", "US")) || (ol === "en" ? first : "");
             // a title with pictures of Quebec's own was sorted by TMDB's people: those under France are France's (Inception)
             var sorted = ["logos", "posters"].some(function (k) { return (d.images && d.images[k] || []).some(function (p) { return p && p.iso_639_1 === "fr" && p.iso_3166_1 === "CA"; }); });
-            var sus = !sorted && !!quebec && S.fold(quebec) !== S.fold(shown) && !!english && S.fold(shown) === S.fold(english);
+            var sus = !sorted && !!quebec && S.foldAll(quebec) !== S.foldAll(shown) && !!english && S.foldAll(shown) === S.foldAll(english);
             if (art === "orig") { if (first && (ol === TV.lang || latin(first))) shown = first; else if (english) shown = english; }
             else if (art && art !== lang.split("-")[1]) {
                 var tr = said(TV.lang, art);
@@ -557,7 +576,9 @@
                     return details(kind, r.id, cover).then(function (m) { if (m) m.tl = tl; TV.idb.set("meta:" + key, m); return m; });
                 });
             }
-            if (!matchOk()) return byHand();
+            /* (3.8.7) a name whose letters APL TV's server leaves out (Chinese, Japanese, Korean, Thai…): it looks names up without
+               them, so every Chinese movie of a year got the first one's page. Asked by its whole name instead */
+            if (!matchOk() || (!tmdbId && t.title && S.fold(t.title) !== S.foldAll(t.title))) return byHand();
             // (2.4.2) with the other covers asked at the same time, in one request to APL TV's server (matchOne)
             return matchOne(kind, t.title || item.title, t.year || item.year, tmdbId, own, cover).then(function (m) {
                 if (m === undefined) return byHand();
@@ -1597,7 +1618,7 @@
     }
     TV.meta = { progAbout: progAbout, comingSeries: comingSeries, imdbOf: imdbOf, imdbFill: imdbFill, imdbTick: function () { return imdbTicks; }, imdbKnown: function (x) { return imdbs[cacheKey(x)] !== undefined; }, episodeCast: episodeCast, goodOnes: goodOnes, sagaWord: sagaWord, coming: coming, releaseDays: releaseDays, pause: function () { return Math.max(0, tmdbDownUntil - Date.now()); }, airing: airing, extrasOf: extrasOf, trendingToday: trendingToday, segments: segments, setKey: setKey, testKey: testKey, keySource: function () { return global.TV_KEYS && global.TV_KEYS.tmdb ? "setup" : (TV.load("tmdbKey", "") ? "settings" : (viaServer ? "server" : "")); }, certs: certs, certBadge: certBadge, ageCountries: COUNTRIES, ageCountry: ageCountry, themeWords: themeWords, themes: themes, themeMatch: themeMatch, themeTitles: themeTitles, bannerSafe: function (item) { return bannerSafe(item); }, bannerStrict: function () { return bannerStrict; }, bannerLoose: bannerLoose, bannerKnown: bannerKnown, allAges: allAges, forAll: forAll, trailerOk: trailerOk, similar: similar, byPerson: byPerson, collection: collection, genres: genres, genreTitles: genreTitles, topRated: topRated, trending: trending, person: person, lookup: lookup, tallArt: tallArt, posters: posters, imdbIdOf: imdbIdOf, searchTitles: searchTitles, progArt: progArt, backdropOf: backdropOf, want: want, clearQueue: clearQueue, season: season, img: img, fmt: fmt, imdbBadge: imdbBadge, known: known, enabled: on, lookupTitle: lookupTitle };
     // (2.4) js/nuvio.js: a provider's TMDB request answered here (the key, this screen's or APL TV's server's, never given to it)
-    TV.meta.ask = tmdb;
+    TV.meta.ask = tmdb; TV.meta.names = names;
     TV.meta.known = known; TV.meta.cover = cover; TV.meta.wrongCover = wrongCover; TV.meta.artIn = ART_IN; TV.meta.artHere = artHere;          // (2.5.3, #188) js/ui.js, js/settings.js
     TV.meta.seasonTrailer = seasonTrailer; TV.meta.watchRegion = watchRegion;
     TV.meta.listOf = listOf;          // (2.6) js/ask.js: a wish's titles, all its pages in one request

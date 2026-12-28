@@ -261,12 +261,12 @@
        year apart at most; without one, Cinemeta's best known. Kept like the others. */
     function imdbByName(type, title, year) {
         type = type === "series" ? "series" : "movie";
-        var f = S.fold(title || ""), k = "n" + (type === "series" ? "s" : "m") + ":" + f + ":" + (year || "");
+        var f = S.foldAll(title || ""), k = "n" + (type === "series" ? "s" : "m") + ":" + f + ":" + (year || "");
         if (!f) return Promise.resolve("");
         if (imdbs[k] !== undefined) return Promise.resolve(imdbs[k]);
         return getJSON(CINEMETA + "/catalog/" + type + "/top/search=" + encodeURIComponent(title) + ".json", 15000).then(function (j) {
             var yearOf = function (m) { return parseInt(String(m.releaseInfo || m.year || "").slice(0, 4), 10) || 0; };
-            var same = ((j && j.metas) || []).filter(function (m) { return m && /^tt\d+$/.test(m.imdb_id || m.id || "") && S.fold(m.name || "") === f; });
+            var same = ((j && j.metas) || []).filter(function (m) { return m && /^tt\d+$/.test(m.imdb_id || m.id || "") && S.foldAll(m.name || "") === f; });
             // a known year: the one of that year; one without a year only when none of that name has one
             var found = !year ? same[0] : same.filter(function (m) { var y = yearOf(m); return y && Math.abs(y - year) <= 1; })[0] ||
                 (same.some(yearOf) ? null : same[0]);
@@ -801,7 +801,9 @@
         return ((p.g && (x.s.behaviorHints || {}).bingeGroup === p.g) ? 2 : x.addon === p.a && String(x.s.name || "") === p.n ? 1 : 0) || (x.alts || []).reduce(function (n, y) { return Math.max(n, named(y, p)); }, 0);
     }
     var slowUntil = {};
-    function streams(src, type, id, onPart) {
+    // (3.8.7, #250) what each addon gave for a title the last time it was asked: { name, n, ms, state: wait | ok | fail }
+    var tallies = {};
+    function askersOf(src, type, id) {
         // the addon of Stremio's own server ("Local Files", 127.0.0.1:11470) only when that server runs here
         var list = (src.addons || []).filter(function (a) { return gives(a, "stream", type, id) && (engineUp || !isLocalLink(String(a.url) + "/")); });
         // (2.5, #84) your Nuvio account's addons in a list of their own (next to a Stremio account): asked too, once each
@@ -813,6 +815,11 @@
         }
         // (2.4) your Nuvio providers switched on, asked like the addons (js/nuvio.js)
         if (TV.nuvio && TV.nuvio.addonsFor) list = list.concat(TV.nuvio.addonsFor(type, id));
+        return list;
+    }
+    function streams(src, type, id, onPart) {
+        var list = askersOf(src, type, id), from = Date.now(), tally = tallies[type + "/" + id] = list.map(function (a) { return { name: a.m.name || "Stremio", n: 0, ms: 0, state: "wait" }; });
+        function told(n, ok) { tally[n].n = got[n].length; tally[n].ms = Date.now() - from; tally[n].state = ok ? "ok" : "fail"; }
         var got = list.map(function () { return []; }), failed = 0, left = list.map(function (a) { return a.m.name || ""; });     // (3.1) left: the addons that have not answered yet
         function sortOut(all) {
             var out = [], others = [];
@@ -826,12 +833,13 @@
                 // (2.0) the iPhone and iPad App Store build: no torrents at all, not even listed
                 left[n] = null;
                 got[n] = ((r && r.streams) || []).filter(function (s) { return !(TV.NO_TORRENTS && s && s.infoHash && !s.url); }).map(function (s, i) { return { s: s, addon: a.m.name || "", order: n * 1000 + i }; });
+                told(n, true);
                 if (onPart && got[n].length) { try { onPart(sortOut(got)); } catch (e) {} }      // nothing found: nothing to show again
                 return got[n];
             }, function (e) {
                 TV.log("stremio streams " + (a.m.name || a.url) + ": " + e.message);
                 if (/timeout|time ?out|HTTP 5\d\d/i.test(e.message)) slowUntil[a.url] = Date.now() + 600000;
-                failed++; left[n] = null;
+                failed++; left[n] = null; told(n, false);
                 return [];
             });
         })).then(function (all) {
@@ -1126,6 +1134,51 @@
         }, function (e) { if (flying[url] === f) delete flying[url]; throw e; });
         return f.p;
     }
+    /* (3.8.7, #250, asked by CapyMako: to see which addons are worth keeping) one addon at a time. sources: each addon asked for
+       this title and what it gave; now: the versions known, busy while the search goes on; only: that addon asked again, alone,
+       its versions put in the place of the ones it had given */
+    function sources(url) {
+        var u = parseUrl(realUrl(url)), by = {}, out = [];
+        if (!u || !u.src) return out;
+        (tallies[u.type + "/" + u.id] || askersOf(u.src, u.type, u.id).map(function (a) { return { name: a.m.name || "Stremio", n: 0, ms: 0, state: "" }; })).forEach(function (t) {
+            var o = by["a:" + t.name];
+            if (!o) { by["a:" + t.name] = o = { name: t.name, n: 0, ms: 0, state: t.state }; out.push(o); }
+            o.n += t.n; o.ms = Math.max(o.ms, t.ms); if (t.state === "wait" || (t.state === "ok" && o.state === "fail")) o.state = t.state;
+        });
+        return out;
+    }
+    function now(url) { var u = realUrl(url), f = flying[u], r = cache[u] ? cache[u].r : f && f.last; return { r: r || { playable: [], others: [], hidden: [] }, busy: !!f }; }
+    function gaveIt(x, name) { return (x.addon || "Stremio") === name || (x.alts || []).some(function (a) { return (a.addon || "Stremio") === name; }); }
+    function only(url, name) {
+        var real0 = realUrl(url), u = parseUrl(real0), c = cache[real0];
+        if (!u || !u.src) return Promise.reject(new Error("bad Stremio address"));
+        if (!c) return versions(url);                               // still being asked, or never: all of them
+        if (TV.nuvio && TV.nuvio.again) TV.nuvio.again();
+        var list = askersOf(u.src, u.type, u.id), key = u.type + "/" + u.id, from = Date.now(), mine = [], n = 0, ok = false;
+        return Promise.all(list.map(function (a, k) {
+            if ((a.m.name || "Stremio") !== name) return null;
+            return (a.ask ? a.ask() : getJSON(addonBase(a.url) + "/stream/" + u.type + "/" + pathId(u.id) + ".json", 15000)).then(function (r) {
+                ok = true; delete slowUntil[a.url];
+                ((r && r.streams) || []).forEach(function (s, i) {
+                    if (!s || (TV.NO_TORRENTS && s.infoHash && !s.url)) return;
+                    n++; mine.push({ s: s, addon: a.m.name || "", order: k * 1000 + i });
+                });
+            }, function (e) { TV.log("stremio streams " + name + ", alone: " + e.message); });
+        })).then(function () {
+            var P = [], O = [], ms = Date.now() - from;
+            mine.forEach(function (x) { x.link = linkOf(u.src, x.s); if (x.link) P.push(x); else if (x.s.infoHash) { x.why = "torrent"; O.push(x); } else if (x.s.url && /^https?:/i.test(x.s.url)) { x.why = "headers"; O.push(x); } });
+            // (its line once, at its place)
+            var one = { name: name, n: n, ms: ms, state: ok ? "ok" : "fail" };
+            tallies[key] = (tallies[key] || []).map(function (t) { var o = one; if (t.name !== name) return t; one = null; return o; }).filter(Boolean).concat(one ? [one] : []);
+            TV.log("stremio " + name + ", alone: " + (ok ? n + " streams, " + P.length + " play here" : "no answer") + " in " + ms + " ms");
+            if (!ok || cache[real0] !== c) return c.r;
+            // the others', the same link found by two addons counted for each again (once)
+            function rest(l) { return l.reduce(function (o, x) { return o.concat(x, x.alts || []); }, []).filter(function (x) { return (x.addon || "Stremio") !== name; }); }
+            c.r.allP = once(rest(c.r.allP).concat(P)); c.r.allO = once(rest(c.r.allO).concat(O));
+            var hs = P.filter(function (x) { return /^debrid:/.test(x.link); }).map(hashOf);
+            return (hs.length ? Promise.race([TV.debrid.check(hs), wait(3500)]) : Promise.resolve()).then(function () { return finish(c.r, u.type, u.id, u.src); });
+        });
+    }
     /* (2.5.9, #84) The title's page is closed: its Nuvio providers stop, unless something else waits for the same search
        (Play, the next episode prepared). onPart: what the page gave versions() */
     function leave(url, onPart) {
@@ -1361,7 +1414,7 @@
         }).catch(function (e) { libAt = Date.now() + LIB_FAIL_MS - LIB_MS; TV.log("stremio library: not read (" + ((e && e.message) || e) + ")"); return false; });
     }
 
-    TV.stremio = { ahead: ahead, byAddon: byAddon, libWatch: libWatch, libFresh: libFresh, uncache: uncache, foundFor: foundFor, reset: reset, filterPage: filterPage, filtersOn: filtersOn, load: load, seriesInfo: seriesInfo, info: info, resolve: resolve, versions: versions, leave: leave, choose: choose, chosen: chosenOf,
+    TV.stremio = { ahead: ahead, byAddon: byAddon, libWatch: libWatch, libFresh: libFresh, uncache: uncache, foundFor: foundFor, reset: reset, filterPage: filterPage, filtersOn: filtersOn, load: load, seriesInfo: seriesInfo, info: info, resolve: resolve, versions: versions, sources: sources, now: now, only: only, gaveIt: gaveIt, leave: leave, choose: choose, chosen: chosenOf,
                    link: { create: linkCreate, read: linkRead }, user: user, serverOf: serverOf, engine: engine, engineReady: engineReady, stremioInstalled: stremioInstalled, openStremio: openStremio,
                    addons: addons, install: install, remove: remove, move: move, catalog: catalog, kinds: kinds, configurable: configurable,
                    configureUrl: configureUrl, isAddonUrl: isAddonUrl, addonUrl: addonUrl, search: search, page: page,

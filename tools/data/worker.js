@@ -546,14 +546,14 @@ async function more(kind, id, studio, locale, lang, key) {
    hundred and more when Home or Movies opened the first time. Each title is found as js/meta.js finds it (search, pick
    below: the same title or most of its words, the year), its page made by title() above and kept as it keeps it. */
 const MATCH_MAX = 24, MATCH_SUB = 150;
-// js/smart.js fold: the same letters for the same title
+// js/smart.js foldAll: the same letters for the same title. (3.8.7) Chinese, Japanese, Korean, Thai… kept: without them every Chinese title was the same one
 const FOLD = { "ł": "l", "œ": "oe", "æ": "ae", "ø": "o", "ß": "ss", "đ": "d", "ð": "d", "þ": "th", "ı": "i" };
 function fold(s) {
     s = String(s || "").toLowerCase().replace(/[łœæøßđðþı]/g, (c) => FOLD[c]);
-    try { s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) {}
+    try { s = s.normalize("NFD").replace(/[\u0300-\u036f\u3099\u309A]/g, ""); } catch (e) {}
     s = s.replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[\u0622\u0623\u0625\u0671]/g, "\u0627").replace(/\u0629/g, "\u0647").replace(/\u0649/g, "\u064A")
          .replace(/[\u060C\u061B\u061F\u066A-\u066D\u06D4]/g, " ");
-    return s.replace(/[^a-z0-9+\u0370-\u03FF\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0750-\u077F]+/g, " ").trim();
+    return s.replace(/[^a-z0-9+\u0370-\u03FF\u0400-\u04FF\u0530-\u05FF\u0600-\u06FF\u0750-\u077F\u0900-\u0963\u0966-\u11FF\u1780-\u17FF\u3041-\u3096\u30A1-\u30FA\u30FC\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]+/g, " ").trim();
 }
 // js/meta.js words, closeness, pick: a doubtful match is refused (no information is better than the wrong poster)
 function words(s) { return fold(s).split(" ").filter((w) => w.length > 1 || /\d/.test(w)); }

@@ -81,7 +81,7 @@
 
     /* ---------- what a title is ---------- */
     function short(s, n) { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n).trim() : s; }
-    function fold(s) { return TV.smart && TV.smart.fold ? TV.smart.fold(s) : String(s).toLowerCase(); }
+    function fold(s) { return TV.smart && TV.smart.foldAll ? TV.smart.foldAll(s) : String(s).toLowerCase(); }
     var OLD = { SU: "RU", YU: "RS", CS: "CZ", XC: "CZ", XG: "DE", DD: "DE", AN: "NL", ZR: "CD", BU: "MM", TP: "TL", UK: "GB" };
     // a title's countries from TMDB's page: its own first, else its producers' (three at most)
     function countries(d) {

@@ -50,7 +50,7 @@
             long = wide(x.name, "600 23px " + fam) * big() > room;
         var line = el("div", "lrow" + (long ? " is-long" : ""), (x.icon ? "<span class='lrow__ico'>" + TV.icon(x.icon, 22) + "</span>" : "") + (x.tag ? "<span class='lrow__flag'>" + esc(x.tag) + "</span>" : "") +
             "<span class='lrow__label catcol__t'>" + esc(x.name) + "</span>" + (x.act ? "" : x.count ? "<span class='lrow__n'>" + x.count + "</span>" : ""));
-        if (x.id === "own" || x.id === "store" || x.id === "together") line.setAttribute("data-tip", x.id);          // (3.8.3) js/tips.js
+        if (!this.o.quiet && (x.id === "own" || x.id === "store" || x.id === "together")) line.setAttribute("data-tip", x.id);          // (3.8.3) js/tips.js
         return line;
     };
     CatCol.prototype.show = function (yes) {
@@ -137,11 +137,11 @@
     };
 
     /* The lines: Search (or Search the Guide), the list by country when there are many, then the row's own
-       (js/live.js categories): Favorites, Recent, All Channels, your groups, the pinned ones, the playlist's; the name of each
+       (js/live.js categories; the player's list, js/osd.js openCats, has no Search): Favorites, Recent, All Channels, your groups, the pinned ones, the playlist's; the name of each
        playlist before its own when there are several */
     var ICONS = { fav: "star", recent: "history", all: "tv", own: "film" };
     function lines(cats, find, pinned) {
-        var out = [find], several = TV.live.severalLists(cats), last = "";
+        var out = find ? [find] : [], several = TV.live.severalLists(cats), last = "";
         cats.forEach(function (c) {
             if (c.id === "pick") { if (cats.length > 24) out.push({ id: "pick", name: c.name, icon: "list", act: true }); return; }
             var pin = pinned(c);

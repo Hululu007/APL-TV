@@ -58,6 +58,7 @@
             // Space and Delete: a glass capsule that floats at the right end of the field, there as soon as the search opens (no room of its own)
             acts = el("div", "kb1__acts"); spEl = el("div", "kb1__act kb1__act--space", SPACE_SVG); delEl = el("div", "kb1__act kb1__act--del"); delEl.innerHTML = DEL_SVG;
             acts.appendChild(spEl); acts.appendChild(delEl); root.appendChild(acts);
+            if (TV.POINTER) { ptrKeys(kb); ptrKeys(acts); }
         }
         root.appendChild(results);
         addMic();
@@ -186,6 +187,23 @@
         spEl.classList.toggle("is-on", on && kbDel && kbAct === "space");
         delEl.classList.toggle("is-on", on && kbDel && kbAct === "del");
         acts.classList.toggle("is-shown", visible);
+    }
+    /* (3.8.7) LG's pointer: the letter under it lights up, pressed it is typed (their own light, .is-on, is not the page's focus
+       js/touch.js looks for) */
+    function ptrKeys(box) {
+        function aim(e) {
+            var k = !sysKb && e.target && e.target.closest && e.target.closest(".kb1__key, .kb1__act"), i, act;
+            if (!k) return false;
+            i = kbKeys.indexOf(k); act = i >= 0 ? "" : k === spEl ? "space" : "del";
+            if (zone === "kb" && TV.shell.focusOn() === "view" && (act ? kbDel && kbAct === act : !kbDel && kbIdx === i)) return true;
+            if (TV.shell.focusOn() !== "view") TV.shell.toView();
+            zone = "kb"; kbDel = !!act; if (act) kbAct = act; else kbIdx = i;
+            paint(); paintKb();
+            return true;
+        }
+        box.setAttribute("data-own-touch", "");
+        box.addEventListener("pointermove", aim);
+        box.addEventListener("pointerdown", function (e) { if (e.button || !aim(e)) return; e.preventDefault(); TV.sound.ok && TV.sound.ok(); kbPress(); });
     }
     function kbPress() {
         var k = kbKeys[kbIdx] && kbKeys[kbIdx].__k;
@@ -337,7 +355,7 @@
     function noneGone() { var e = resIn.querySelector(".search__none"); if (e) e.parentNode.removeChild(e); }
     function ytRow(add, none) {
         if (scope || !TV.ytChannels || !TV.ytChannels.can() || query.trim().length < 3) return;
-        var q = TV.smart.fold(query), hits = TV.ytChannels.mine().filter(function (c) { return TV.smart.fold(c.name).indexOf(q) >= 0; });
+        var q = TV.smart.foldAll(query), hits = TV.ytChannels.mine().filter(function (c) { return TV.smart.foldAll(c.name).indexOf(q) >= 0; });
         if (none) resIn.appendChild(el("div", "search__none", esc(T("No results for “{q}”", { q: query }))));
         add(T("YouTube Channels"), hits.concat([{ id: "ytfind", find: query.trim(), name: T("Find on YouTube"), logo: "" }]), "youtube", "youtube");
     }
@@ -407,7 +425,7 @@
     }
     // a title's names, folded (its own, and TMDB's in your language and the original one), and its year
     function namesOf(x) {
-        var f = TV.smart.fold, l = [f(x.title || x.name || "")];
+        var f = TV.smart.foldAll, l = [f(x.title || x.name || "")];
         if (x._ref) { if (x._ref.t) l.push(f(x._ref.t)); if (x._ref.o) l.push(f(x._ref.o)); }
         return l.filter(Boolean);
     }

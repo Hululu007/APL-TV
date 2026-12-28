@@ -27,10 +27,14 @@
     function remove(it) { save(mine().filter(function (c) { return c.id !== it.ch; })); TV.toast(T("{name} removed", { name: it.name })); }
 
     /* ---------- YouTube's pages ---------- */
+    // (3.8.7, Reddit 28/12) the helper installed here is from before 1.0.7: YouTube gave the TV's own request no list, and the
+    // search said the name was wrong. It says what to do (failed, search)
+    var oldPart = false;
     // asked as a computer's browser: a phone's or a TV's gets a page without its data (js/sports.js ytSearch)
     function page(url) {
         if (!(TV.helper && TV.helper.sget)) return TV.fetchText(url, { timeout: 15000 });
-        return TV.helper.sget(url, { "User-Agent": UA, "Accept-Language": TV.lang }, 15000).then(null, function (e) {
+        return TV.helper.sget(url, { "User-Agent": UA, "Accept-Language": TV.lang }, 15000).then(function (t) { oldPart = false; return t; }, function (e) {
+            oldPart = !!(e && e.old);
             TV.log("youtube: through the helper: " + (e && e.message) + "; direct");
             return TV.fetchText(url, { timeout: 15000 });
         });
@@ -53,17 +57,65 @@
     function picture(u, w) { u = String(u || ""); if (u.indexOf("//") === 0) u = "https:" + u; return /^https:/.test(u) ? u.replace(/=s\d+-/, "=s" + (w || 240) + "-") : ""; }
     function region() { var p = TV.pref("ageRegion"), m = /[-_]([A-Za-z]{2})$/.exec(String(global.navigator && global.navigator.language || "")); return p && p !== "auto" ? p : m ? m[1].toUpperCase() : "US"; }
 
+    /* The channels of a page of results, whichever way YouTube writes them (channelRenderer today); byVideos: also the
+       channels of the videos found, when their name has the words asked */
+    function channelsIn(d, byVideos) {
+        var out = [], seen = {};
+        function put(id, name, img, sub) {
+            if (!ID.test(id || "") || !name || seen[id]) return;
+            seen[id] = 1;
+            out.push({ id: "yt:" + id, ch: id, name: name, img: picture(img), sub: sub || "" });
+        }
+        function last(l) { return l && l.length ? l[l.length - 1].url : ""; }
+        function old(c) {
+            var subs = [textOf(c.videoCountText), textOf(c.subscriberCountText)].filter(function (s) { return s && s.charAt(0) !== "@"; })[0];
+            put(c.channelId, textOf(c.title) || textOf(c.displayName), last(c.thumbnail && c.thumbnail.thumbnails), subs);
+        }
+        each(d, "channelRenderer", old);
+        if (!out.length) { each(d, "gridChannelRenderer", old); each(d, "compactChannelRenderer", old); }
+        if (!out.length) each(d, "lockupViewModel", function (v) {
+            if (!ID.test(v.contentId || "")) return;
+            var pic = "";
+            each(v, "image", function (i) { pic = pic || last(i.sources); });
+            put(v.contentId, textOf((v.metadata && v.metadata.lockupMetadataViewModel || {}).title), pic, "");
+        });
+        if (byVideos) each(d, "videoRenderer", function (v) {
+            var o = v.ownerText || v.longBylineText || v.shortBylineText, r = o && o.runs && o.runs[0], b = r && r.navigationEndpoint && r.navigationEndpoint.browseEndpoint, pic = "";
+            if (!b || !alike(r.text, byVideos)) return;
+            each(v.channelThumbnailSupportedRenderers, "thumbnail", function (t) { pic = pic || last(t.thumbnails); });
+            put(b.browseId, r.text, pic, "");
+        });
+        return out.slice(0, 30);
+    }
+    // every word asked is in the name, whatever the accents, the capitals and the spaces, in any alphabet
+    function plain(s) { s = String(s || "").toLowerCase(); try { s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) {} return s; }
+    function alike(name, q) {
+        var n = plain(name).replace(/\s+/g, ""), l = plain(q).split(/\s+/).filter(Boolean);
+        return !!l.length && l.every(function (w) { return n.indexOf(w) >= 0; });
+    }
+    // what a page without a channel held, for the log: never the words asked
+    function shape(html, d, q) {
+        var n = {}, m, re = /"(\w+(?:Renderer|ViewModel))":/g, t = /<title>([^<]*)/.exec(html);
+        while ((m = re.exec(html))) n[m[1]] = (n[m[1]] || 0) + 1;
+        return html.length + " characters, " + (d ? "its list read" : "no list (" + String(t ? t[1] : "no title").split(q).join("\u2026").slice(0, 60) + ")") + ": " +
+            Object.keys(n).filter(function (k) { return /channel|video|lockup|message|tile|consent/i.test(k) && !/thumb|menu|badge/i.test(k); }).slice(0, 8).map(function (k) { return k + " " + n[k]; }).join(", ");
+    }
+    /* (3.8.7, Reddit 28/12: "no YouTube channel with that name" on a Samsung TV, never seen here) a page without any channel:
+       the log says what it held, and the search is asked again without its Channels filter */
     function findChannels(q) {
-        return page("https://www.youtube.com/results?search_query=" + encodeURIComponent(q) + "&sp=EgIQAg%253D%253D&hl=" + encodeURIComponent(TV.lang) + "&gl=" + region()).then(function (html) {
-            var d = dataOf(html), out = [], seen = {};
-            if (!d) throw new Error("no list in YouTube's page");
-            each(d, "channelRenderer", function (c) {
-                if (!ID.test(c.channelId || "") || seen[c.channelId]) return;
-                seen[c.channelId] = 1;
-                var th = c.thumbnail && c.thumbnail.thumbnails || [], subs = [textOf(c.videoCountText), textOf(c.subscriberCountText)].filter(function (s) { return s && s.charAt(0) !== "@"; })[0] || "";
-                out.push({ id: "yt:" + c.channelId, ch: c.channelId, name: textOf(c.title), img: picture(th.length ? th[th.length - 1].url : ""), sub: subs });
+        function ask(filter) {
+            return page("https://www.youtube.com/results?search_query=" + encodeURIComponent(q) + filter + "&hl=" + encodeURIComponent(TV.lang) + "&gl=" + region()).then(function (html) {
+                var d = dataOf(html), l = d ? channelsIn(d, filter ? "" : q) : [];
+                if (!l.length) TV.log("youtube: no channel in its answer" + (filter ? "" : " without the filter") + ": " + shape(String(html || ""), d, q));
+                return { d: d, l: l };
             });
-            return out.slice(0, 30);
+        }
+        return ask("&sp=EgIQAg%253D%253D").then(function (r) {
+            if (r.l.length) return r.l;
+            return ask("").then(function (x) {
+                if (!r.d && !x.d) throw new Error("no list in YouTube's page");
+                return x.l;
+            });
         });
     }
     // the videos under o, as YouTube's pages of now write them
@@ -192,7 +244,7 @@
     }
     function failed(e, back) {
         TV.log("youtube: " + ((e && e.message) || e));
-        TV.toast(T("YouTube did not answer. Try again in a moment."), true);
+        if (!tellOld()) TV.toast(T("YouTube did not answer. Try again in a moment."), true);
         if (back) back();
     }
     /* A channel's page. back: the page it was opened from (your channels, a search), or none (Home) */
@@ -220,6 +272,13 @@
     }
     function play(v, it) { TV.log("youtube: video " + v.id); TV.video.play({ id: v.id, title: v.title, channel: it.name, live: !!v.live, hint: T("OK pause · ◀ ▶ 10 s · Back to the list") }); }
 
+    // (the title and the words of js/app.js tellOldHelper)
+    function tellOld() {
+        if (!oldPart || !(TV.TIZEN || TV.WEBOS)) return false;
+        TV.alert({ title: T("Install APL TV Once Again"),
+            message: T("A part of APL TV on this TV is still from before 2.0 and can't update itself, so YouTube channels don't work here. Install APL TV once again the way you first installed it (APL Launcher Setup, Apps2Samsung, or its .ipk on LG). Your playlists and settings stay.") });
+        return true;
+    }
     function search(q, back) {
         if (!q) {
             TV.prompt({ title: T("Search for a YouTube Channel"), value: "", placeholder: T("The channel's name"), onDone: function (v) { v = String(v || "").trim(); if (v) search(v, back); } });
@@ -227,6 +286,7 @@
         }
         TV.toast(T("Asking YouTube…"));
         findChannels(q).then(function (list) {
+            if (!list.length && tellOld()) return;
             if (!list.length) { TV.toast(T("No YouTube channel with this name."), true); return; }
             results(q, list, back);
         }, function (e) { failed(e); });

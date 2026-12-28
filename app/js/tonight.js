@@ -33,7 +33,7 @@
         if (m) { y = +m[1]; t = t.slice(0, m.index).trim(); }
         // an episode is never a film
         var ep = /(s\d{1,2}\s*[ex]\s*\d{1,3}|saison\s*\d+|season\s*\d+|[ée]p(isode)?\.?\s*\d+|\b\d+x\d+\b)/i.test(t);
-        return { t: t.replace(/\s*\[[^\]]*\]\s*/g, " ").trim(), y: y, key: S && S.fold ? S.fold(t) : t.toLowerCase(), ep: ep };
+        return { t: t.replace(/\s*\[[^\]]*\]\s*/g, " ").trim(), y: y, key: S && S.foldAll ? S.foldAll(t) : t.toLowerCase(), ep: ep };
     }
     function filmOf(raw) { var c = clean(raw); return c.ep ? 0 : mem()[c.key]; }
     function ask(raw) {
@@ -48,7 +48,7 @@
         var c = queue.shift();
         busy++;
         TV.meta.searchTitles(c.t).then(function (list) {
-            var hit = (list || []).filter(function (r) { return [r.t, r.o].map(function (x) { return S && S.fold ? S.fold(x) : String(x).toLowerCase(); }).indexOf(c.key) >= 0 && (!c.y || !r.y || Math.abs(r.y - c.y) <= 1); })[0];
+            var hit = (list || []).filter(function (r) { return [r.t, r.o].map(function (x) { return S && S.foldAll ? S.foldAll(x) : String(x).toLowerCase(); }).indexOf(c.key) >= 0 && (!c.y || !r.y || Math.abs(r.y - c.y) <= 1); })[0];
             return hit && hit.kind === "movies" ? { id: hit.id, t: hit.t, y: hit.y } : 0;
         }, function () { return null; }).then(function (f) {
             busy--;

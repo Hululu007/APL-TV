@@ -1091,7 +1091,7 @@
         function now() { return visible && TV.shell.focusOn() === "view" && TV.topNav() === TV.shell.screen ? zone === -1 ? featured[heroIndex] : (strips[zone] && strips[zone].current()) : null; }
         var it = now(), ch = it && zone >= 0 && strips[zone].kindOf === "channel", of = it && (it.item || it), se = it && it.item && of.kind === "series";
         TV.instant.want("home", !it ? "" : ch ? it.id : se ? of.id + "|page" : of.kind === "movie" && (it.item || zone === -1) ? of.id : "", function () {
-            return ch ? { url: D.streamUrl(it), item: it } : se ? { series: of } : { url: TV.detail.urlOf(D.ownCopy(of)), item: of, begun: !!it.item, home: true };
+            return ch ? { url: D.streamUrl(it), item: it } : se ? { series: of } : { url: TV.detail.urlOf(D.ownCopy(of, !!it.item)), item: of, begun: !!it.item, home: true };
         }, function () { return now() === it; });
     }
 

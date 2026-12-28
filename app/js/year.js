@@ -561,7 +561,7 @@
         dots();
         S.nav.setTiles(b.btns || [], 0);
         S.root.classList.toggle("is-end", !!b.btns);
-        if (TV.TOUCH || TV.DESKTOP) { if (b.btns) S.root.removeAttribute("data-own-touch"); else S.root.setAttribute("data-own-touch", ""); }
+        if (TV.TOUCH || TV.DESKTOP || TV.POINTER) { if (b.btns) S.root.removeAttribute("data-own-touch"); else S.root.setAttribute("data-own-touch", ""); }
         if (calm) {
             kill.push(anim(b.bg, [{ opacity: 0 }, { opacity: 1 }], 420, { ease: "ease" }), anim(b.root, [{ opacity: 0 }, { opacity: 1 }], 420, { ease: "ease" }));
             if (a) kill.push(anim(a.root, [{ opacity: 1 }, { opacity: 0 }], 260, { ease: "ease", fill: "both" }));
@@ -698,7 +698,7 @@
        scene, a slide too; a computer's click the same */
     function touch(root) {
         var d = null;
-        if (!(TV.TOUCH || TV.DESKTOP) || !global.PointerEvent) return;
+        if (!(TV.TOUCH || TV.DESKTOP || TV.POINTER) || !(global.PointerEvent || TV.POINTER)) return;
         root.setAttribute("data-own-touch", "");
         root.addEventListener("pointerdown", function (e) {
             if (!S || !S.list.length || S.nav.tiles.length || (e.button && e.button !== 0)) return;

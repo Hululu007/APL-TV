@@ -424,7 +424,7 @@
         }
     };
     var found = {};
-    function fold(s) { return TV.smart && TV.smart.fold ? TV.smart.fold(String(s || "")) : String(s || "").toLowerCase(); }
+    function fold(s) { return TV.smart && TV.smart.foldAll ? TV.smart.foldAll(String(s || "")) : String(s || "").toLowerCase(); }
     // yours and the starting ones with these words in their name, at once, nothing asked
     function known(q) {
         var f = fold(q).trim(), seen = {}, out = [];

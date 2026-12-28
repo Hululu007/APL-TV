@@ -5,12 +5,25 @@
    - Two-finger tap, right click, a mouse's Back button or a swipe in from the left edge: Back. (2.0) A right click on a
      channel, a title, a programme or an episode: its menu (OK held), as a computer's right click.
    - A screen marked [data-own-touch] answers the finger itself (the movie player, js/osd.js: as YouTube's app).
+   - (3.8.7) LG's Magic Remote (TV.POINTER): its pointer is a computer's mouse here: what is under it takes the focus, OK chooses
+     it, OK held opens its menu, its wheel scrolls, and the Back button comes at the top left while it moves. An arrow of the
+     remote, and all of it steps aside (the TV hides the pointer): the screen is the one of every TV.
    The app itself only knows the remote: a tap becomes the key presses that bring the focus to what was touched
    (a menu's own lines directly; elsewhere arrow presses toward it, silent), then OK. */
 (function (global) {
     "use strict";
-    if (!global.TV || !(TV.DESKTOP || TV.TOUCH)) return;          // a TV: the remote only
-    var K = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, OK: 13, BACK: 10009 };
+    if (!global.TV || !(TV.DESKTOP || TV.TOUCH || TV.POINTER)) return;          // a TV without a pointer: the remote only
+    /* An LG of 2019 or before (webOS 4 and older: a browser without pointer events): its mouse events, said again under their
+       new names, for this file and for every page that listens to them */
+    if (TV.POINTER && !global.PointerEvent) [["mousedown", "pointerdown"], ["mousemove", "pointermove"], ["mouseup", "pointerup"]].forEach(function (p) {
+        global.addEventListener(p[0], function (e) {
+            var n;
+            try { n = new MouseEvent(p[1], { bubbles: true, cancelable: true, view: global, clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY, button: e.button, buttons: e.buttons }); } catch (x) { return; }
+            n.pointerType = "mouse"; n.isPrimary = true; n.pointerId = 1;
+            if (e.target && e.target.dispatchEvent && !e.target.dispatchEvent(n)) e.preventDefault();
+        }, true);
+    });
+    var K = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, OK: 13, BACK: TV.WEBOS ? TV.KEY.RETURN : 10009 };          // (LG's Back is another key: js/nav.js)
     function key(code, type, rep) {
         var e;
         try { e = new KeyboardEvent(type || "keydown", { bubbles: true, cancelable: true, repeat: !!rep }); } catch (x) { return; }
@@ -190,7 +203,7 @@
        page's picture, title, logo and text press nothing (only their buttons play it). None: nothing to press (a row's
        title, a gap, the background: pressing what had the focus elsewhere opened the wrong thing, or played the film). */
     var ITEMS = ".card, .pode, .schip, .lcard, .ep, .pcard, .opc, .opf, .btn, .srow, .menu__item, .alert__btn, .gcell, .crow, .lrow, .osd__popitem, .dk__k, " +
-                ".sfav__tile, .sfav__key, .setup__row, .tab, .chip, .pv__btn, .pv__tab, .osd__skip, .osd__nextcard, .mvt, .mvh, .mvc__b, " +
+                ".sfav__tile, .sfav__key, .setup__row, .tab, .chip, .pv__btn, .pv__tab, .pv__tri, .osd__skip, .osd__nextcard, .mvt, .mvh, .mvc__b, " +
                 ".kb__key, .search__field, .who__p, .who__manage, .rate__b, .pin__k";
     var LEARNED = {}, itemSel = null;
     function items() { if (!itemSel) { var k = Object.keys(LEARNED); itemSel = ITEMS + (k.length ? ", ." + k.join(", .") : ""); } return itemSel; }
@@ -556,6 +569,8 @@
         // will press before you lift it (a moment later, not on a list that the finger starts to scroll)
         if (!d.mouse && !stopped && d.item) d.pressT = setTimeout(function () { if (down === d && !d.moved && !d.multi) { d.pressed = d.item; d.item.classList.add("is-pressed"); } }, 70);
         holdTimer = setTimeout(function () {
+            // (3.8.7) the Magic Remote's OK held over a channel's picture: the player's menu, as with the arrows
+            if (TV.POINTER && down === d && !d.moved && TV.osd && TV.osd.isOpen() && TV.topNav && TV.topNav() === TV.osd.screenNav && !(d.target && d.target.closest && d.target.closest(".osd__bar .pv__btn, .osd__list, .catcol")) && TV.osd.ptrHold()) { d.held = true; return; }
             if (down !== d || d.moved || d.multi || d.stopped || !d.item || (TV.osd && TV.osd.isOpen())) return;
             d.held = true; unpress(d);
             okHeld(d.item);
@@ -585,7 +600,7 @@
         if (d.moved) return;
         // (iPhone 08/12) a finger moves a little while it taps: about 10 points, as iOS allows (7 before: taps taken for a
         // scroll did nothing)
-        var dx = e.clientX - d.x, dy = e.clientY - d.y, lim = d.mouse ? 12 : TV.PHONE ? 20 : 14;
+        var dx = e.clientX - d.x, dy = e.clientY - d.y, lim = TV.POINTER ? 48 : d.mouse ? 12 : TV.PHONE ? 20 : 14;          // (a remote held in the air moves as its OK is pressed)
         if (Math.abs(dx) <= lim && Math.abs(dy) <= lim) return;
         d.moved = true; clearTimeout(holdTimer); unpress(d);
         d.axis = Math.abs(dy) >= Math.abs(dx) ? "y" : "x";
@@ -752,8 +767,9 @@
         var pt = center(target), tiled = false;
         function walk() {
             if (tiled) { byTile(target); return; }
-            var c = focused(), n = 0;
+            var c = focused(), n = 0, t0 = TV.POINTER ? Date.now() : 0;
             while (c && n++ < 40) {
+                if (t0 && Date.now() - t0 > 80) break;                        // (3.8.7) a TV: never a stop of the pointer; a press goes there anyway
                 if (!target.isConnected && !(target = again(pt))) break;      // a player's menu drawn again (above)
                 if (same(c, target)) break;
                 c = stepToward(c, target);
@@ -814,10 +830,21 @@
     // the mouse pointer: shown when the mouse moves, hidden as soon as the keys, a gamepad or a finger are used
     var shown = false;
     // (2.3) is-mouse: the focus' zoom quick and without its bounce while the mouse leads (css/tv2.css)
-    function cursor(on) { if (on === shown) return; shown = on; document.documentElement.style.cursor = on ? "" : "none"; document.documentElement.classList.toggle("is-mouse", on); }
+    function cursor(on) {
+        if (on === shown) return;
+        shown = on;
+        if (!TV.POINTER) document.documentElement.style.cursor = on ? "" : "none";          // (LG's own pointer: the TV shows and hides it)
+        document.documentElement.classList.toggle("is-mouse", on);
+        if (!TV.POINTER) return;
+        TV.pointerOn = on;
+        (TV.pointerDo || []).forEach(function (fn) { try { fn(on); } catch (e) { TV.log("pointer: " + e); } });
+    }
+    // LG says when its pointer comes and goes (it steps aside by itself after a few seconds)
+    if (TV.POINTER) document.addEventListener("cursorStateChange", function (e) { var d = e && e.detail; if (d && d.visibility === false) { cursor(false); bar(false); tbUntil = 0; tbOver = false; tbCheck(); } }, false);
+    function ptrKey(e) { return TV.POINTER && (e.keyCode === 1536 || e.keyCode === 1537); }      // (LG's two keys that only say so)
     cursor(false);
     global.addEventListener("pointermove", function (e) { if (e.pointerType === "mouse" || (TV.DESKTOP && e.pointerType === "pen")) cursor(true); }, true);
-    global.addEventListener("keydown", function (e) { if (!e._aplTouch) { cursor(false); bar(false); } }, true);
+    global.addEventListener("keydown", function (e) { if (!e._aplTouch && !ptrKey(e)) { cursor(false); bar(false); } }, true);
     global.addEventListener("pointerdown", function (e) { if (e.pointerType !== "mouse") cursor(false); }, true);
 
     /* (2.0) A Back button at the top left, wherever Back does something (a channel full screen, the guide, a title's
@@ -887,7 +914,7 @@
         tbWake(3000);
     }, true);
     global.addEventListener("pointerup", function (e) { tbWake(mouseLike(e) ? 3000 : 4000); }, true);
-    global.addEventListener("keydown", function (e) { if (!e._aplTouch) { tbUntil = 0; tbOver = false; tbCheck(); } }, true);
+    global.addEventListener("keydown", function (e) { if (!e._aplTouch && !ptrKey(e)) { tbUntil = 0; tbOver = false; tbCheck(); } }, true);
     // touch scrolling and pinch zoom are the app's own: the page itself never moves
     var st = document.createElement("style");
     // (a message at the bottom, even faded out, never takes a finger meant for the list under it)

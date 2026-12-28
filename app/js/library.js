@@ -4,6 +4,7 @@
    newest titles at the top, then Continue Watching, Recently Added, one
    row per library (movies, then series) and My List. Its libraries also
    stay in Movies and Series as categories (the full grid, with Sort).
+   (3.8.7) A row of the libraries themselves: each opens all its titles.
    ============================================================ */
 (function (global) {
     "use strict";
@@ -67,22 +68,26 @@
         function libs() {
             var cat = D.catalog(), out = [];
             if (!cat) return out;
+            /* (3.8.7, Reddit 28/12) a kids profile shuts every category of films and series (js/data.js applyOff) and goes
+               by each title's age: this tab was empty there. Its movies in one row, its series in another, by that rule */
+            var kid = TV.profiles.isKid();
             [["movies", T("{n} movies")], ["series", T("{n} series")]].forEach(function (k) {
                 cat[k[0]].cats.forEach(function (c) {
-                    if (!ours(c) || c.off) return;
+                    if (!ours(c) || (c.off && !kid)) return;
                     var items = D.itemsIn(k[0], c.id);
                     if (items.length) out.push({ kind: k[0], cat: c, items: items });
                 });
             });
-            return several(srcId) ? together(out) : out;
+            return kid || several(srcId) ? together(out) : out;
         }
         // the clouds' movies in one row, their series in another; a title that two services hold, once
         function together(L) {
             var by = {}, out = [], seen = {};
             L.forEach(function (l) {
                 var o = by[l.kind];
-                if (!o) { o = by[l.kind] = { kind: l.kind, cat: { name: T(l.kind === "movies" ? "Movies" : "Series") }, items: [] }; out.push(o); }
-                l.items.forEach(function (x) { var k = l.kind + TV.smart.fold(x.title || x.name) + (x.year || ""); if (!seen[k]) { seen[k] = 1; o.items.push(x); } });
+                if (!o) { o = by[l.kind] = { kind: l.kind, cat: { name: T(l.kind === "movies" ? "Movies" : "Series") }, items: [], ids: [] }; out.push(o); }
+                o.ids.push(l.cat.id);
+                l.items.forEach(function (x) { var k = l.kind + TV.smart.foldAll(x.title || x.name) + (x.year || ""); if (!seen[k]) { seen[k] = 1; o.items.push(x); } });
             });
             if (L.length > out.length) out.forEach(function (o) { o.items.sort(function (a, b) { return (b.added || 0) - (a.added || 0); }); });
             return out;
@@ -159,7 +164,7 @@
         function previewNow() {
             if (!visible || TV.shell.focusOn() !== "view" || TV.topNav() !== TV.shell.screen) return null;
             var it = zone === -1 ? featured[heroIndex] : strips[zone] && strips[zone].current();
-            return it ? it.item || it : null;
+            return it && !it.lib ? it.item || it : null;
         }
         function previewSoon() {
             if (!TV.preview) return;
@@ -172,11 +177,21 @@
             var s = new TV.Strip({
                 title: title, sub: opts.sub, items: items, kind: kind, height: kind === "poster" ? 440 : 300,
                 make: opts.make || function (it) { return TV.card.poster(it); },
-                onFocus: function (i, it) { bgSoon(it.item || it); previewSoon(); }
+                onFocus: function (i, it) { bgSoon(it.lib ? it.lib.items[0] : it.item || it); previewSoon(); }
             });
             s.kindOf = kind;
             strips.push(s);
             rowsEl.appendChild(s.root);
+        }
+        /* (3.8.7, Reddit Wieczor19: to browse the libraries from here, not from Movies or Series) one card per library; OK: all
+           its titles in the page of a service's catalog (js/catalog.js), with its Sort, Filter and Genres. The rows under stop
+           at 400 titles */
+        function many(l) { return l.kind === "movies" ? T("{n} movies", { n: l.items.length }) : T("{n} series", { n: l.items.length }); }
+        function libCard(x) { var l = x.lib, a = l.items.filter(function (i) { return i.backdrop; })[0] || l.items[0]; return TV.card.wide(a, { title: l.cat.name, sub: many(l) }); }
+        function openLib(l) {
+            TV.catalog.open({ id: "lib:" + srcId + ":" + (l.ids || [l.cat.id]).join(","), name: l.cat.name, mine: true, look: { glow: "150,150,160", a: 0.16 },
+                cats: (l.ids || [l.cat.id]).map(function (id) { return { kind: l.kind, cat: { id: id } }; }) },
+                { kind: l.kind, onBack: function () { if (!visible) return; if (dirty) { var z = zone; render(); zone = Math.min(z, strips.length - 1); } paint(); } });
         }
         function render() {
             dirty = false;
@@ -190,7 +205,7 @@
                 var e = el("div", "empty");
                 e.style.top = "300px";
                 e.innerHTML = "<div class='empty__title'>" + esc(s ? label(s) : "") + "</div><div class='empty__text'>" +
-                    esc(s && s.error ? s.error : (s && !s.at ? T("Loading…") : hiddenLibs() ? T("This server's libraries are hidden: Settings > Countries and Categories.") : T("Nothing in this server's libraries yet."))) + "</div>";
+                    esc(s && s.error ? s.error : (s && !s.at ? T("Loading…") : TV.profiles.isKid() ? (D.kidsAsking() ? T("Finding these titles in your catalog…") : T("Nothing on this server is for this kids profile.")) : hiddenLibs() ? T("This server's libraries are hidden: Settings > Countries and Categories.") : T("Nothing in this server's libraries yet."))) + "</div>";
                 page.appendChild(e);
                 return;
             }
@@ -208,7 +223,8 @@
             // (2.4) Hide Watched of Movies or Series (their Sort menu): here too
             function unseen(x) { return !(x && (x.kind === "movie" || x.kind === "series") && TV.pref((x.kind === "movie" ? "movies" : "series") + "HideWatched") && D.watched(x)); }
             addRow(firstRow(s), all.filter(unseen).slice(0, 30), "poster");
-            L.forEach(function (l) { addRow(l.cat.name, l.items.filter(unseen).slice(0, 400), "poster", { sub: l.kind === "movies" ? T("{n} movies", { n: l.items.length }) : T("{n} series", { n: l.items.length }) }); });
+            if (TV.catalog) addRow(T("Libraries"), L.map(function (l) { return { id: "lib:" + (l.cat.id || l.kind), lib: l }; }), "wide", { make: libCard });
+            L.forEach(function (l) { addRow(l.cat.name, l.items.filter(unseen).slice(0, 400), "poster", { sub: many(l) }); });
             addRow(T("My List"), D.itemsIn("movies", "mylist").concat(D.itemsIn("series", "mylist")).filter(mine), "poster");
             if (zone >= strips.length) zone = strips.length - 1;
             if (!featured.length && zone === -1) zone = 0;
@@ -234,6 +250,7 @@
         }
         function activate(it) {
             if (!it) return;
+            if (it.lib) { openLib(it.lib); return; }
             if (it.item) { if (it.item.kind === "movie") TV.detail.play(it.item, it.resume.pos); else TV.detail.open(it.item, { resume: true }); return; }
             TV.detail.open(it);
         }
@@ -263,10 +280,10 @@
                 return false;
             },
             ok: function () { if (zone === -1) { if (heroNav) heroNav.ok(); return; } if (strips[zone]) activate(strips[zone].current()); },
-            canHold: function () { return zone >= 0 && !!strips[zone] && !!strips[zone].current(); },
+            canHold: function () { var it = zone >= 0 && strips[zone] && strips[zone].current(); return !!it && !it.lib; },
             longOk: function () {
                 var it = strips[zone] && strips[zone].current();
-                if (it) TV.titleMenu(it.item || it, function () { dirty = true; if (visible) { render(); paint(); } }, { continueRow: !!it.item, resume: it.resume });
+                if (it && !it.lib) TV.titleMenu(it.item || it, function () { dirty = true; if (visible) { render(); paint(); } }, { continueRow: !!it.item, resume: it.resume });
             }
         };
         if (TV.turned) TV.turned(function () { if (visible && page) paint(); });

@@ -41,6 +41,17 @@
         <package android:name="com.cbs.ott" />
         <package android:name="com.cbs.app" />
         <package android:name="com.canal.android.canal" />
+        <!-- (3.8.7) YouTube and SmartTube, before a browser takes a video's link (YouTubeApp.java) -->
+        <package android:name="org.smarttube.stable" />
+        <package android:name="org.smarttube.beta" />
+        <package android:name="app.smarttube" />
+        <package android:name="app.smarttube.fdroid" />
+        <package android:name="com.teamsmart.videomanager.tv" />
+        <package android:name="com.liskovsoft.smarttubetv.beta" />
+        <package android:name="com.liskovsoft.smarttubetv" />
+        <package android:name="com.google.android.youtube.tv" />
+        <package android:name="com.amazon.firetv.youtube" />
+        <package android:name="com.google.android.youtube" />
         <!-- (2.4, #96) the video players of the screen (Settings > Playback > Player, js/external.js), and the browsers
              left out of them -->
         <intent>

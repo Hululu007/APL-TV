@@ -47,6 +47,12 @@
     TV.WEB_TOUCH = false;
     try { TV.WEB_TOUCH = TV.WEB && global.matchMedia("(hover: none) and (pointer: coarse)").matches; } catch (e) {}
     // (2.0) a touch screen: a computer, or an Android phone or tablet (not a TV): js/touch.js
+    /* (3.8.7) TV.POINTER: a TV whose remote moves a pointer on the screen (LG's Magic Remote): js/touch.js answers it as a computer's
+       mouse, and everything the arrows do stays as it is. TV.pointerOn: it is in sight now. TV.byHand(): what is only drawn for a
+       finger or a mouse belongs on the screen now (a Back button, the player's own buttons in its middle, a code's digits) */
+    TV.POINTER = TV.WEBOS;
+    TV.pointerOn = false;
+    TV.byHand = function () { return TV.TOUCH || TV.DESKTOP || (TV.POINTER && TV.pointerOn); };
     TV.TOUCH = TV.DESKTOP || TV.WEB || (TV.ANDROID && typeof global.APLAndroid.touchScreen === "function" && !!global.APLAndroid.touchScreen());
     TV.PLATFORM = TV.TIZEN ? "tizen" : TV.WEBOS ? "webos" : TV.ANDROID ? "android" : TV.DESKTOP ? "desktop" : TV.WEB ? "web" : "preview";
     // (2.3) a page that plays with hls.js and mpegts.js in a <video>: a computer (desktop/) or a web browser
@@ -96,6 +102,7 @@
     TV.SMALL = TV.LOW_RAM;          // until Settings are read (below)
     if (TV.PREVIEW) { document.body.classList.add("is-preview"); document.documentElement.style.background = "#000"; }
     if (TV.TOUCH) document.documentElement.classList.add("is-touch");
+    if (TV.POINTER) document.documentElement.classList.add("is-ptr");
     // (2.0) a phone or a tablet: the same look with less for its graphics chip to draw (css/tv2.css .is-phone, js/ui.js TV.bg)
     TV.PHONE = !!(TV.ANDROID && TV.TOUCH) || TV.WEB_TOUCH;
     if (TV.PHONE) document.documentElement.classList.add("is-phone");
@@ -156,7 +163,7 @@
     if (TV.PHONE) {
         var vpTag = document.querySelector("meta[name=viewport]"), fitDone = false, lastShape = "", webVideo = false;
         // (2.3) a phone's browser follows the iPhone app's rules (the page's width from the screen's, in points)
-        var IOSLIKE = TV.IOS || TV.WEB, bigVideo = false;
+        var IOSLIKE = TV.IOS || TV.WEB, bigVideo = false, wholeAsk = false, wholeWas = false;
         var fitPhone = function () {
             var A = global.APLAndroid, tall = false, sz = [0, 0];
             if (TV.WEB) {
@@ -193,6 +200,11 @@
                the pages go on lower, as on a Steam Deck (TV.DESKTOP above). TV.player.FULL stays 1080: a video sideways plays
                in iOS's 16:9 box (videoStage), where the page is 1920 x 1080 again. */
             var tallTV = !compact && !bigV && TV.IOS && sz[0] > 0 && sz[1] > 0 ? Math.max(1080, Math.round(1920 * sz[1] / sz[0])) : 0;
+            /* (3.8.7, #223) TV.wholePage: Android's own 16:9 box taken away while Multiview shows two channels one above the
+               other on an open foldable or a tablet held sideways: the page is as tall as that screen, 1920 wide */
+            var whole = wholeAsk && !compact && !box && sz[0] > sz[1] && sz[1] > 0 ? Math.round(1920 * sz[1] / sz[0]) : 0;
+            if (whole > 1080) h = whole; else whole = 0;
+            if (wholeAsk || wholeWas) { [document.documentElement, document.body].forEach(function (n) { if (n) n.style.height = whole ? whole + "px" : ""; }); wholeWas = wholeAsk; }
             if (TV.IOS) [document.documentElement, document.body].forEach(function (n) { if (n) n.style.height = tallTV > 1080 ? tallTV + "px" : ""; });
             var F = TV.player && TV.player.FULL;
             if (F) { F[2] = w; F[3] = h; }
@@ -249,6 +261,16 @@
            and until the screen is back: Multiview opens as the screen is held (js/multiview.js) */
         var upBefore = false, turnedOn = false, freedAt = 0;
         TV.heldRoomy = function () { return TV.ROOMY || (upBefore && (turnedOn || Date.now() - freedAt < 2500)); };
+        /* (3.8.7, #223) the whole screen of an open foldable or a tablet held sideways (js/multiview.js), with an app from 3.8.7;
+           nothing to do on the others */
+        TV.wholePage = function (on) {
+            var A = global.APLAndroid;
+            on = !!on;
+            if (on === wholeAsk || TV.IOS || TV.WEB || !A || typeof A.wholePage !== "function") return;
+            wholeAsk = on;
+            try { A.wholePage(on); } catch (e) {}
+            fitPhone();
+        };
         // big: (3.8.5) the player itself, drawn bigger on a phone (fitPhone)
         TV.videoTurn = function (on, free, big) {
             var A = global.APLAndroid;
@@ -584,7 +606,7 @@
     TV.fullKey = sk;
     TV.forget = function (fullKey) { delete memo[fullKey]; if (/^prefs(@|$)/.test(fullKey)) prefsReload(); };
 
-    var DEFAULTS = { skipSec: 10, osdFold: false, whoAtStart: true, kidLeaveCode: true, kidsCodeOnly: false, guideEvery: 0, guideBack: 0, guideAhead: 0, guideKeep: false, guideNames: true, guideCol: "normal", guideText: "auto", liveTabs: "both", tvGuide: true, sportsTab: true, guideTab: true, audioDelay: 0, nightMode: "off", pictureMode: "fit", language: "auto", titleArt: "auto", backdropQuality: "standard", sounds: true, searchSuggest: false, showAdult: false, mergeQuality: true, chanOrder: "list", autoPreview: false, motion: true, startTab: "home", lastChannel: null, timeFormat: "24",
+    var DEFAULTS = { skipSec: 10, osdFold: false, osdTrio: false, whoAtStart: true, kidLeaveCode: true, kidsCodeOnly: false, guideEvery: 0, guideBack: 0, guideAhead: 0, guideKeep: false, guideNames: true, guideCol: "normal", guideText: "auto", liveTabs: "both", tvGuide: true, sportsTab: true, guideTab: true, audioDelay: 0, nightMode: "off", pictureMode: "fit", language: "auto", titleArt: "auto", backdropQuality: "standard", sounds: true, searchSuggest: false, showAdult: false, mergeQuality: true, chanOrder: "list", autoPreview: false, motion: true, startTab: "home", lastChannel: null, timeFormat: "24",
                      audioLang: "auto", audioLang2: "orig", subLang: "auto", subLang2: "off", subSize: "m", subColor: "white", subBg: "outline", subPos: "low", autoNext: false, backToCorner: false, leavePip: true, skipIntro: "button", resumePrompt: true, autoUpdate: true, screenSaver: "auto", oledMode: "auto", tidyCats: true, tidyNames: true, kbLayout: "auto", timeshift: true, crashReports: "ask", lightMode: "auto",
                      phoneRemote: true };                           // (2.3) js/remote.js: a phone of the account can control this screen
     /* a store's package: the services' logos are for those who ask for them (Settings > Streaming Services). Shown first to someone
@@ -604,6 +626,8 @@
     DEFAULTS.liveLook = "row";                      // (3.6.2, #239) js/live.js: its channels in one row under the program, or a wall of large pictures ("grid")
     DEFAULTS.guideGlass = false;                    // (3.8.4, #245) js/guide.js: the channel in full view behind the guide, in clear glass
     DEFAULTS.clockSize = ""; DEFAULTS.clockTone = "";          // (3.8.4, #223) js/osd.js: the clock over the video
+    DEFAULTS.clockEdge = false;                                // (3.8.7, #223) right against the edge, clear of the channels' logos
+    DEFAULTS.epOk = "show";                         // (3.8.7) js/detail.js: OK on an episode shows it at the top of the page with its buttons, or plays it ("play")
     DEFAULTS.liveKeep = true;                       // (2.4.9, #177) the channel goes on behind the list of channels
     DEFAULTS.tips = true;                           // (3.8.3) js/tips.js: a feature named when you come near it
     DEFAULTS.opinions = "on";                       // (3.0) js/opinions.js: on, "react" (only the reactions) or "off"
@@ -618,7 +642,7 @@
     /* (2.0) A profile's own settings: its languages and subtitles (the first profile's until it chooses), and its
        start page, last channel, lists' sorts, teams… (their defaults). A kids profile never sees adult content. */
     var PER_PREF = { audioLang: 1, audioLang2: 1, subLang: 1, subLang2: 1, subSize: 1, subColor: 1, subBg: 1, subPos: 1, subNeat: 1, subBack: 1,
-                     opinions: 1, startTab: 2, lastChannel: 2, startPlay: 2, moviesCat: 2, seriesCat: 2, moviesSort: 2, seriesSort: 2, moviesHideWatched: 2, seriesHideWatched: 2,
+                     opinions: 1, epOk: 1, startTab: 2, lastChannel: 2, startPlay: 2, moviesCat: 2, seriesCat: 2, moviesSort: 2, seriesSort: 2, moviesHideWatched: 2, seriesHideWatched: 2,
                      liveCat: 2, liveStart: 2, sportsFav: 2, spoilerFree: 2, ntfyTopic: 2, mvSaved: 2,
                      theme: 1, accent: 1, focusAccent: 1,           // (2.0) js/look.js: each profile its own colours
                      language: 1, titleArt: 1, sportsTab: 1,                     // (2.1.3) #116 its interface's language (js/i18n.js), #114 its Sports tab
@@ -626,7 +650,7 @@
                      picksGenres: 1, picksFrom: 1, ytChannels: 1, autoLike: 1,                    // (2.4.3, #158 #128) its Top Picks, its YouTube channels
                      learnLang: 2, learnPause: 2, learnHide: 2,     // (2.6) js/learn.js
                      yearSeen: 2,                                   // (3.0) js/year.js: the year it has seen, on any of its screens
-                     serverTab: 1,
+                     serverTab: 1, tabOrder: 1,                     // (3.8.7) js/app.js inOrder
                      ownChans: 1, ownHide: 1,                       // (3.8.3, #249) js/ownchannels.js: Your Channels
                      podcastsTab: 1, podSpeed: 2,                   // (3.0) js/podcasts.js
                      timeFormat: 1, bannerMine: 2, bannerOff: 2,                  // (3.1, #119) 12 or 24 hours, #196 My List in Home's banner
@@ -710,6 +734,8 @@
         FREE: FREE_PROFILES,
         list: plist,
         visible: visible,
+        // (3.8.7) someone here APL Launcher does not know: its profile alone can't say who is watching (js/app.js)
+        launcherMisses: function () { return visible().some(function (p) { return !p.launcher; }); },
         hidden: function (id) { return !visible().some(function (p) { return p.id === id; }); },
         canAdd: function () { var n = plist().length; return n < 6 && (supporter() || n < FREE_PROFILES); },
         current: cur,

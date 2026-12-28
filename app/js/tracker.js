@@ -91,7 +91,7 @@
                 return new Promise(function (done) {
                     setTimeout(function () { done(null); }, 25000);
                     M.want({ kind: kind === "series" ? "series" : "movie", name: r.t, title: r.t, year: r.y, _ref: { id: r.id } }, function (m) {
-                        if (!m || !m.title || +m.tmdbId !== +r.id || TV.smart.fold(m.title) === TV.smart.fold(r.t)) { done(null); return; }
+                        if (!m || !m.title || +m.tmdbId !== +r.id || TV.smart.foldAll(m.title) === TV.smart.foldAll(r.t)) { done(null); return; }
                         var o = {}, k; for (k in r) o[k] = r[k];
                         o.t = m.title; o.o = r.t;
                         done(o);

@@ -638,6 +638,7 @@ html.is-web.is-desktop .status__fs:hover { background: rgba(255, 255, 255, 0.16)
 .menu__item--tag .menu__label { flex: 1; }
 .menu__tag { flex: none; font-style: normal; font-size: 22px; font-weight: 700; color: #30d158; }
 .menu__item.is-focused .menu__tag { color: #1d7a37; }
+.menu__item .menu__tag.is-value, html.is-phone.is-touch .menu__item.is-focused .menu__tag.is-value { color: inherit; opacity: 0.62; font-weight: 600; padding-left: 24px; }
 html.is-phone.is-touch .menu__item.is-focused .menu__tag { color: #30d158; }
 html.focus-accent .menu__item.is-focused .menu__tag { color: inherit; }
 /* (2.4.2, #151) a choice with a picture at its left (Change Logo > Search by Name: each logo found), on a grey of its
@@ -882,7 +883,9 @@ body.reduce .glass, body.reduce .menu, body.reduce .alert { background-color: rg
    sound only (Reddit, a Homatics box). .bg is black already and goes when the video shows. */
 html.is-oled body:not(.has-video) { background: #000; }
 html.is-oled .bg { background: #000; }
-html.is-oled .tabs, html.is-oled .status, html.is-oled .menu__panel, html.is-oled .alert__box { background-color: rgba(0,0,0,0.72); }
+html.is-oled .tabs, html.is-oled .status, html.is-oled .alert__box { background-color: rgba(0,0,0,0.72); }
+/* (3.8.7) nothing is blurred behind a menu: at 0.72 the page's words were read through its lines */
+html.is-oled .menu__panel { background-color: rgba(0,0,0,0.97); }
 
 /* (2.0) A touch screen or a mouse in the movie player (js/osd.js), as YouTube's app: two taps on a side for 10 s,
    the timeline under the finger, −10 s / play-pause / +10 s in the middle, held for 2× */
@@ -945,7 +948,7 @@ html.is-portrait:not(.is-wide) .osd[data-own-touch] .osd__tc { gap: 0; } html.is
 
 /* (2.0) Live TV's player on a touch screen or with a mouse: its bar, its channel list and its menus answer a finger
    where they show (js/osd.js liveTap); the rest of the screen, the picture, lets it through */
-.is-touch .osd.is-on.is-shown:not(.osd--vod) .osd__bar, .is-touch .osd.has-list .osd__list, .is-touch .osd.is-on .osd__pop.is-on { pointer-events: auto; }
+.is-touch .osd.is-on.is-shown:not(.osd--vod) .osd__bar, .is-touch .osd.has-list .osd__list, .is-touch .osd.has-cats .catcol, .is-touch .osd.is-on .osd__pop.is-on { pointer-events: auto; }
 
 /* (2.0) A touch screen: Home's featured title stays and scrolls with the page (its fading follows the remote's focus,
    which a finger leaves in the rows); the tab bar shows near the top of a page and as soon as you scroll back up, and
@@ -1564,6 +1567,9 @@ html.is-wide { --lvw: calc((var(--pw) - var(--safe-left, 0px) - var(--safe-right
 .has-pip.has-video:not(.in-live) .views { opacity: 1; pointer-events: auto; }
 .has-pip.has-video .top { opacity: 1; }
 .osd.is-on.is-pip { display: none; }
+/* (3.8.7) Settings with a video in the corner: it plays under the page's picture, smaller meanwhile, and no row is behind it */
+.has-pip #v-settings .sheet__hero { top: 160px; }
+.has-pip #v-settings .sheet__icon { transform: scale(0.6); transform-origin: 50% 0; margin-bottom: -160px; }
 .has-pip .live__hole { background: #0c0f16; }      /* (no preview in Live TV while the corner plays) */
 .pip { position: fixed; z-index: 38; display: none; border-radius: 14px; pointer-events: auto;
        box-shadow: 0 0 0 7px #07080c, 0 0 0 9px rgba(255,255,255,0.26), 0 26px 70px rgba(0,0,0,0.65); }
@@ -1633,6 +1639,11 @@ html.edge-white .lookprev__card.is-focused { box-shadow: 0 0 0 3px #fff; }
 /* (2.4.9, #174) a menu's choice that can do nothing now */
 .menu__item.is-off { opacity: 0.38; }
 .menu.is-side .menu__panel { left: 500px; }
+/* (3.8.7) js/playerset.js: beside the picture, which stays clear (the player is not mirrored in Arabic: js/rtl.js) */
+.osd-r.menu, .osd-l.menu { background: none; }
+.osd-r .menu__panel { min-width: 560px; max-width: 660px; left: auto; right: 48px; transform: translate(24px, -50%); } .osd-r.is-open .menu__panel { transform: translate(0, -50%); }
+/* (the pages, in the place of the categories' column: .osd .catcol) */
+.osd-l .menu__panel { left: 40px; right: auto; top: 40px; bottom: 40px; width: 350px; min-width: 0; max-width: none; box-sizing: border-box; border-radius: 40px; background: rgb(24, 26, 34); transform: translate(-24px, 0); } .osd-l.is-open .menu__panel { transform: none; }
 /* Top bar in icons: the name of the tab you are on under it; or icons and words */
 html.bar-icons .tab, html.bar-both .tab { padding: 0 24px; }
 html.bar-icons .tab svg, html.bar-both .tab svg { flex: none; }
@@ -2241,6 +2252,16 @@ html.is-portrait .mvui__hint:not(.is-top) { bottom: calc(var(--safe-bottom, 0px)
 .crow--prog.is-over { opacity: 0.45; }
 .crow--day { align-items: flex-end; padding-bottom: 14px; font-size: 22px; font-weight: 700; color: var(--dim); }
 .osd__listhead em { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 14px; }
+.osd__listhead em i { font-style: normal; direction: ltr; unicode-bidi: isolate; } .osd__listhead em i + i { margin-left: 18px; }
+/* (3.8.7, #223) the categories on the left of the channel list, over the channel (js/osd.js openCats) */
+.osd .catcol { left: 40px; top: 40px; bottom: 40px; height: auto; border-radius: 40px; background: rgba(22, 24, 32, 0.9); opacity: 0; transition: opacity 220ms ease; pointer-events: none; }
+.osd .catcol__clip { top: 24px; bottom: 24px; }
+.osd.has-cats .catcol { opacity: 1; }
+html.w-on .osd.has-cats .catcol { border-radius: 40px; }
+html.is-portrait .osd .catcol { display: none; } html.is-portrait .osd.has-list.has-cats .osd__list { transform: none; }          /* (a phone turned upright meanwhile) */
+.osd.has-cats .catcol .lrow__ico { margin: 0 12px 0 0; } .osd.has-cats .catcol .lrow__flag { margin: 0 12px 0 0; } .osd.has-cats .catcol .lrow__n { margin: 0 0 0 14px; }          /* (left to right in Arabic too, as the player) */
+.osd.has-list.has-cats .osd__list { transform: translateX(370px); }
+.osd__nochan { padding: 26px 20px; font-size: 25px; line-height: 1.4; color: var(--dim); }
 /* (2.1.3, #113) a TV: your picture in the clock's pill takes the focus past the last tab (OK: Who's Watching) */
 .status__profile { display: inline-flex; border-radius: 50%; transition: transform 160ms var(--ease), box-shadow 160ms var(--ease); }
 .status__profile.is-focused { transform: scale(1.18); box-shadow: 0 0 0 4px #fff, 0 6px 18px rgba(0,0,0,0.45); }
@@ -3469,6 +3490,7 @@ html[dir="rtl"] .mtb__row em { direction: ltr; unicode-bidi: isolate; }         
 .osd__stay.is-light { color: rgba(205,205,210,0.6); } .osd__stay.is-mid { color: rgba(150,150,156,0.6); } .osd__stay.is-dark { color: rgba(98,98,104,0.66); text-shadow: 0 0 2px rgba(0,0,0,0.4); }
 .osd__stay--left { left: 52px; }
 .osd__stay--right { right: 58px; }
+.osd__stay.is-edge { top: 9px; } .osd__stay--left.is-edge { left: 14px; } .osd__stay--right.is-edge { right: 20px; }
 .osd.is-shown .osd__stay, .osd.has-list .osd__stay { opacity: 0; }
 .osd__num.is-on ~ .osd__stay--left { opacity: 0; }
 
@@ -3638,6 +3660,38 @@ html.is-phone.is-bigvid:not(.is-portrait) .osd-lrn__btns span { padding: 17px 29
 html.is-phone.is-bigvid:not(.is-portrait) .osd-lrn__b { font-size: 32px; }
 html.is-phone.is-bigvid:not(.is-portrait) .osd__op, html.is-phone.is-bigvid:not(.is-portrait) .osd.has-opnext .osd__op { left: 60px; bottom: 340px; width: 440px; }
 html.is-phone.is-bigvid:not(.is-portrait) .opb--s .opf { width: 64px; } html.is-phone.is-bigvid:not(.is-portrait) .opb--s .opf__d { width: 58px; height: 58px; }
+/* (3.8.7) js/detail.js pick: the episode chosen, named over the page's text; in its row, a dot by its number */
+.detail__ep { max-width: 1000px; margin-bottom: 12px; font-size: 34px; font-weight: 700; line-height: 1.25; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.is-portrait .detail__ep { max-width: min(var(--cw), 1000px); font-size: 30px; white-space: normal; }
+.is-wide .detail__ep { max-width: 900px; }
+html.has-tx .detail__ep { font-size: calc(34px * var(--tx, 1)); }
+html.has-tx.is-portrait .detail__ep { font-size: calc(30px * var(--tx, 1)); }
+.ep.is-shown .ep__n { color: #fff; }
+.ep.is-shown .ep__n::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 10px; border-radius: 5px; background: var(--blue); vertical-align: 2px; }
+
+/* (3.8.7) LG's Magic Remote (js/core.js TV.POINTER, js/touch.js): its pointer on the tabs, the player's bar, its lists and its menus;
+   what is made for it shows while it is in sight (.is-mouse) */
+html.is-ptr, .is-ptr body { cursor: default; }
+.is-ptr .top:not(.is-hidden) .tab { pointer-events: auto; }
+.is-ptr .osd.is-on.is-shown:not(.osd--vod) .osd__bar, .is-ptr .osd.has-list .osd__list, .is-ptr .osd.has-cats .catcol, .is-ptr .osd.is-on .osd__pop.is-on { pointer-events: auto; }
+.is-ptr.is-mouse .home.is-rows .hero { opacity: 1; }
+.is-ptr.is-mouse body.in-rows.touch-bar .top { opacity: 1; transform: none; }
+.is-ptr.is-mouse .pip__x { display: flex; }
+.is-ptr .search__kb { z-index: 2; }                          /* (the results are over it) */
+.is-ptr.is-mouse .tab:hover:not(.is-focused):not(.is-current) { background: rgba(255,255,255,0.14); }
+
+/* (3.8.7, Remy) Settings > Playback > Player Buttons > Back, Play and Forward: under the timeline, in the middle, as other
+   players have them (js/osd.js trioOn) */
+.osd .pv__trio { display: flex; align-items: center; justify-content: center; margin-top: 8px; }
+.osd .pv__tri { width: 76px; height: 76px; border-radius: 38px; }
+.osd .pv__tri + .pv__tri { margin-left: 34px; }
+.osd .pv__tri:nth-child(2) { width: 88px; height: 88px; border-radius: 44px; }
+.osd.has-trio[data-own-touch] .osd__tc { display: none; }          /* LG's pointer: these three, not the large ones of the picture as well */
+.osd .pv__skip text { font-size: 16px; }
+.osd .pv__trio + .pv__tabs { margin-top: 18px; }
+.osd .pv__trio + .pv__flap { margin-top: 20px; }
+.osd .pv.is-fold .pv__trio { margin-top: 24px; }          /* (the small arrow is just above) */
+
 /* ---- GENERATED by tools/make-build.py from the gaps above: do not edit ---- */
 .no-gap * { row-gap: 0 !important; column-gap: 0 !important; }
 .no-gap .tabs > * + * { margin-left: 4px; }

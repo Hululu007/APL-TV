@@ -204,8 +204,17 @@
 
     /* what a title may be on this screen, for this profile (the app's own checks: adult categories, hidden titles, kids rules) */
     var bad = {};
+    /* (3.8.7, #249) Titles whose file speaks other languages only, seen when they played (nothing in their name or category
+       said so): never again on a channel made by itself, for that language. { "en|<id>": 1 }, the last 600 */
+    var others = null;
+    function otherOf() { if (!others) others = TV.load("ownOther", {}) || {}; return others; }
+    function noteOther(x) {
+        var m = otherOf(), k = Object.keys(m);
+        if (k.length > 600) k.slice(0, k.length - 600).forEach(function (i) { delete m[i]; });
+        m[TV.lang + "|" + x.id] = 1; TV.save("ownOther", m);
+    }
     function allowed(x, def, strict) {
-        if (!x || bad[x.id]) return false;
+        if (!x || bad[x.id] || (def.auto && otherOf()[TV.lang + "|" + x.id])) return false;
         if (!TV.pref("showAdult") && D.catOf(x).adult) return false;
         if (D.isHidden(x)) return false;
         // (3.1) a series of another time, or whose year is not known, has no place in a channel of a decade (the older channels keep theirs)
@@ -314,7 +323,7 @@
     function start5(ms) { var d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getHours() < 5 ? 1 : 0), 5).getTime(); }
     function next5(t0) { var d = new Date(t0); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 5).getTime(); }
     // a title's own number, from its name and year: the playlist may give it another id tomorrow, the day stays
-    function own(x) { return hash(TV.smart.fold(nameOf(x)) + (x.year || "")); }
+    function own(x) { return hash(TV.smart.foldAll(nameOf(x)) + (x.year || "")); }
     // the titles of a list this profile may see (kept until something changes)
     function okOf(def, k, items) {
         var key = def.id + "|" + k, m = okMemo[key];
@@ -644,6 +653,19 @@
         endedAt[ch.id] = 0;
         if (r.fresh && TV.osd.playing()) card(T("Now"), r.ep ? nameOf(r.x) + " · " + label(r.ep) : nameOf(r.x), TV.hhmm(r.p[0]), 3200);
     }
+    /* (3.8.7, #249) What its file speaks (js/osd.js ownSound): none of your languages, nor subtitles in yours, on a channel made
+       by itself when your playlists have enough in yours: the next title, and this one stays out. A sound that doesn't say its
+       language proves nothing; Audio Language on Original Version: every one is good. */
+    function heard(ch, r, s) {
+        if (!ch.own.auto || !r.x || s.yours || TV.pref("audioLang") === "orig" || !D.speaksHere()) return;
+        if (s.langs.indexOf("") >= 0 || s.subs.indexOf(TV.lang) >= 0) return;
+        noteOther(r.x);
+        var p = pools(ch.own);
+        TV.log("own channel " + ch.name + ": " + nameOf(r.x) + " speaks " + s.langs.join(",") + " only, not for this channel");
+        // too few are left: this one goes on, the channel is made without it next time
+        if (!p || !enough(ch.own, p)) return;
+        bump(); retry(ch);
+    }
     function ended(ch, r) {
         if (TV.live.playingNow() !== ch) return;
         endedAt[ch.id] = r.p[0];
@@ -751,7 +773,7 @@
 
     TV.own = {
         channels: channels, show: show, byId: byId, version: function () { return version; }, count: function () { return channels().length; }, trying: trying,
-        list: listOf, begin: begin, started: started, ended: ended, failed: failed, time: timeTick, hideCard: hideCard,
+        list: listOf, begin: begin, started: started, heard: heard, ended: ended, failed: failed, time: timeTick, hideCard: hideCard,
         fromStart: fromStart, onChange: function (f) { listeners.push(f); },
         // (3.1) js/ownedit.js: the page where a channel is made and changed, the menus (TV.own.menu, manage, make, addMenu)
         MAX: MAX, GENRES: GENRES, genreName: genreName, state: state, mine: mine, autos: autos, defOf: defOf, add: add, draft: draft, change: change, remove: remove,

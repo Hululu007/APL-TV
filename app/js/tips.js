@@ -185,7 +185,7 @@
         }
         stir();
     });
-    if (TV.TOUCH || TV.DESKTOP) ["touchend", "scroll", "mouseup", "wheel"].forEach(function (k) { global.addEventListener(k, stir, { capture: true, passive: true }); });
+    if (TV.TOUCH || TV.DESKTOP || TV.POINTER) ["touchend", "scroll", "mouseup", "wheel"].forEach(function (k) { global.addEventListener(k, stir, { capture: true, passive: true }); });
 
     TV.tips = { used: used, look: look, hide: hide, now: function () { return cur && cur.id; }, all: TIPS };
 })(window);

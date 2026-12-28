@@ -1330,7 +1330,7 @@
         items.forEach(function (it) {
             if (it.header) { list.appendChild(el("div", "menu__head", esc(it.header))); return; }
             // (2.4.2, #151) img: a picture at the left of the choice (a logo found for a channel)
-            var r = el("div", "menu__item" + (it.off ? " is-off" : "") + (it.danger ? " is-danger" : "") + (it.img ? " menu__item--pic" : "") + (it.tag ? " menu__item--tag" : ""), (it.img ? "<span class='menu__pic'></span>" : "") + "<span class='menu__label'>" + esc(it.label) + (it.sub ? "<small class='menu__sub'>" + esc(it.sub) + "</small>" : "") + "</span>" + (it.tag ? "<em class='menu__tag'>" + esc(it.tag) + "</em>" : "") + (it.check ? "<span class='menu__check'>" + TV.icon("check", 30) + "</span>" : (it.icon ? TV.icon(it.icon, 30) : "")));
+            var r = el("div", "menu__item" + (it.off ? " is-off" : "") + (it.danger ? " is-danger" : "") + (it.img ? " menu__item--pic" : "") + (it.tag ? " menu__item--tag" : ""), (it.img ? "<span class='menu__pic'></span>" : "") + "<span class='menu__label'>" + esc(it.label) + (it.sub ? "<small class='menu__sub'>" + esc(it.sub) + "</small>" : "") + "</span>" + (it.tag ? "<em class='menu__tag" + (it.value ? " is-value" : "") + "'>" + esc(it.tag) + "</em>" : "") + (it.check ? "<span class='menu__check'>" + TV.icon("check", 30) + "</span>" : (it.icon ? TV.icon(it.icon, 30) : "")));
             if (it.img) (function (pic) { loadLogo(it.img, function (a) { if (!a) return; var im = new Image(); im.alt = ""; im.src = a; pic.appendChild(im); }); })(r.firstChild);
             list.appendChild(r);
             tiles.push(r);
@@ -1369,6 +1369,8 @@
         function close() { open = false; root.classList.remove("is-open"); TV.popNav(nav); }
         // (2.4.9, #174) o.side: over the left of a page of Settings, whose list stays in sight while its row moves
         root.classList.toggle("is-side", !!(o && o.side) && !TV.PORTRAIT);
+        // (3.8.7) o.right, o.left: along that side of the player, the picture staying in sight (js/playerset.js)
+        root.classList.toggle("osd-r", !!(o && o.right) && !TV.PORTRAIT); root.classList.toggle("osd-l", !!(o && o.left) && !TV.PORTRAIT);
         root.classList.add("is-open");
         TV.pushNav(nav);
         nav.setTiles(tiles, Math.max(0, items.map(function (x) { return !!x.focus; }).indexOf(true)));
@@ -1807,13 +1809,13 @@
         var err = el("p", "pin__err");
         box.appendChild(err);
         // a phone, a tablet or a mouse: digits to press on the screen (a finger had no way to type the code)
-        var pad = TV.DESKTOP || TV.TOUCH ? el("div", "pin__pad") : null, keys = [], padAt = -1;
+        var pad = TV.byHand() ? el("div", "pin__pad") : null, keys = [], padAt = -1;
         if (pad) ["1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "ok"].forEach(function (k) {
             var b = el("div", "pin__k" + (k === "ok" ? " pin__k--ok" : ""), k === "del" ? "⌫" : k === "ok" ? esc(T("OK")) : k);
             b._k = k; pad.appendChild(b); keys.push(b);
         });
         if (pad) box.appendChild(pad);
-        if (!TV.TOUCH) box.appendChild(el("p", "pin__hint", esc(T("The remote's digits, or ▲ ▼ and ◀ ▶. OK when the four are there."))));
+        if (!pad) box.appendChild(el("p", "pin__hint", esc(T("The remote's digits, or ▲ ▼ and ◀ ▶. OK when the four are there."))));
         root.appendChild(box);
         function paint() {
             cells.forEach(function (c, i) {

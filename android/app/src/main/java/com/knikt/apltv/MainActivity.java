@@ -174,12 +174,7 @@ public class MainActivity extends Activity {
             if (w <= 0 || h <= 0) return;
             if (pip != null && pip.fit(w, h)) return;       // (3.4, #224) Android's small window: drawn smaller, not laid out again
             if (touch && barsStay() != barsOn) v.post(this::immersive);      // (3.6) a foldable opened or closed
-            int sw = Math.min(w, Math.round(h * 16f / 9f)), sh = Math.min(h, Math.round(sw * 9f / 16f));
-            if (touch && h > w) { sw = w; sh = h; }      // (2.0) a phone held upright: the page fills it (js/core.js TV.PORTRAIT)
-            FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) stage.getLayoutParams();
-            if (p.width == sw && p.height == sh) return;
-            p.width = sw; p.height = sh; p.gravity = Gravity.CENTER;
-            stage.post(() -> { stage.setLayoutParams(p); stage.post(this::fitPage); });
+            fitStage(w, h);
         });
 
         this.stage = stage;
@@ -217,6 +212,17 @@ public class MainActivity extends Activity {
 
     private static final String PAGE = "file:///android_asset/app/index.html";
     private FrameLayout stage;
+    /* (3.8.7, #223) an open foldable or a tablet held sideways, less wide than 16:9: the page fills it while the page asks
+       (Multiview, one above the other), instead of a 16:9 box with black bands above and below */
+    private volatile boolean wholePage;
+    private void fitStage(int w, int h) {
+        int sw = Math.min(w, Math.round(h * 16f / 9f)), sh = Math.min(h, Math.round(sw * 9f / 16f));
+        if (touch && (h > w || wholePage)) { sw = w; sh = h; }      // (2.0) a phone held upright: the page fills it (js/core.js TV.PORTRAIT)
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) stage.getLayoutParams();
+        if (p.width == sw && p.height == sh) return;
+        p.width = sw; p.height = sh; p.gravity = Gravity.CENTER;
+        stage.post(() -> { stage.setLayoutParams(p); stage.post(this::fitPage); });
+    }
     private Tiles tiles;
     private FrameLayout root;
     private boolean touch;
@@ -625,18 +631,14 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void background() { runOnUiThread(() -> moveTaskToBack(true)); }
         @JavascriptInterface public void startHelper() { helper.start(); }
         @JavascriptInterface public int helperPort() { return helper.port(); }      // (2.5.8) js/helper.js: this app's own helper
-        /* Sports (js/sports.js): a match's video summary, opened in the YouTube app (or SmartTube, whichever the
-           screen chooses). YouTube's own addresses only. */
+        /* Sports (js/sports.js): a match's video summary or a trailer, opened in the YouTube app or SmartTube (YouTubeApp).
+           YouTube's own addresses only. */
         @JavascriptInterface public boolean openLink(String url) {
             if (url == null || !url.startsWith("https://www.youtube.com/watch?v=")) return false;
-            try {
-                Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(i);
-                return true;
-            } catch (Exception e) {
-                return false;
-            }
+            Intent bare = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+            bare.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { startActivity(YouTubeApp.pick(MainActivity.this, bare)); return true; } catch (Exception e) {}
+            try { startActivity(bare); return true; } catch (Exception e) { return false; }
         }
         /* (2.0) A phone or a tablet: an addon's settings page (js/settings.js), opened in the browser. Web pages only;
            false when no browser takes it (a TV box: its QR code stays) */
@@ -865,6 +867,12 @@ public class MainActivity extends Activity {
             FrameLayout r = root, s = stage; int[] e = edges;
             if (r == null || s == null || !barsStay()) return "0,0,0,0";
             return Math.max(0, e[1] - s.getTop()) + "," + Math.max(0, e[2] - (r.getWidth() - s.getRight())) + "," + Math.max(0, e[3] - (r.getHeight() - s.getBottom())) + "," + Math.max(0, e[0] - s.getLeft());
+        }
+        // (3.8.7) js/core.js TV.wholePage
+        @JavascriptInterface public void wholePage(boolean on) {
+            if (!touch || wholePage == on) return;
+            wholePage = on;
+            runOnUiThread(() -> { if (root != null && stage != null && root.getWidth() > 0) fitStage(root.getWidth(), root.getHeight()); });
         }
         @JavascriptInterface public void halfPage(boolean on) { halfPage = on; runOnUiThread(() -> fitPage()); }      // (2.5.8) js/core.js TV.uiRes
         @JavascriptInterface public void pageWidth(int w) { Player.pageW = w > 0 ? w : 1920; player.replace(); tiles.replace(); }

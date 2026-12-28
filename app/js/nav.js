@@ -331,7 +331,7 @@
     // (phones, tablets, computers): the click the browser adds after a tap came on what was under the finger AFTER the
     // tap, and chose a second time (a menu line that opens a menu: its line under the finger was chosen too)
     global.addEventListener("click", function (e) {
-        if (TV.TOUCH) return;
+        if (TV.TOUCH || TV.POINTER) return;
         var s = top();
         if (!s || !s.tiles) return;
         for (var el = e.target; el && el !== document; el = el.parentNode) {

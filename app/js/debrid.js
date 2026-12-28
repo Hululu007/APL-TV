@@ -640,7 +640,7 @@
         var q = /\b(2160p|4k|uhd)\b/i.test(t) ? "4K" : /\b(1080[pi]|fhd)\b/i.test(t) ? "FHD" : /\b720p\b/i.test(t) ? "HD" : "", l = LANGS.filter(function (x) { return x[1].test(t); }).map(function (x) { return x[0]; });
         return [q].concat(TV.formatsOf ? TV.formatsOf(t) : [], l.slice(0, 1)).filter(Boolean);
     }
-    function showKey(title) { return print((TV.smart ? TV.smart.fold(title) : title.toLowerCase()).replace(/[\s'’:.,!?&\-]+/g, "")); }
+    function showKey(title) { return print((TV.smart ? TV.smart.foldAll(title) : title.toLowerCase()).replace(/[\s'’:.,!?&\-]+/g, "")); }
     function address(src, tid, fid) { return "media:" + src.id + ":db:" + encodeURIComponent(tid) + ":" + encodeURIComponent(fid); }
     /* The index as movies and series. A few torrents at a time, the screen answering in between. */
     function build(src, x, out) {

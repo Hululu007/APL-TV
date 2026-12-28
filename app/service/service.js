@@ -80,7 +80,7 @@ var svcCopy = (function () {
     var fs0 = require("fs"), mf = SVC_DIR + "/meta.json", meta = null;
     try { meta = JSON.parse(fs0.readFileSync(mf, "utf8")); } catch (e) { return null; }
     try {
-        if (!meta.version || meta.bad || vcmp(meta.version, "3.8.6") <= 0) return null;    // the installed version (VERSION below)
+        if (!meta.version || meta.bad || vcmp(meta.version, "3.8.7") <= 0) return null;    // the installed version (VERSION below)
         if ((meta.tries || 0) >= 2) { meta.bad = "did not start twice"; fs0.writeFileSync(mf, JSON.stringify(meta)); return null; }
         meta.tries = (meta.tries || 0) + 1;
         fs0.writeFileSync(mf, JSON.stringify(meta));
@@ -121,7 +121,7 @@ function reqOpts(target, more) {
     return o;
 }
 
-var PORT = 8765, VERSION = "3.8.6";
+var PORT = 8765, VERSION = "3.8.7";
 var IDLE_MS = 15 * 60 * 1000, SESSION_MS = 20 * 60 * 1000;
 var UA = "APL TV/" + VERSION + " (" + (global.APLTV_PLATFORM || "Tizen") + ")";
 
@@ -4664,14 +4664,14 @@ function learnUa(b) { if (b && typeof b.ua === "string" && b.ua && b.ua.length <
    for the rest (/xq): rows by their number, a category's, the ones whose name has words. Written as -n files, put in
    place once whole: a failed reading keeps the copy of before. */
 var CAT_FOLD = { "\u0142": "l", "\u0153": "oe", "\u00e6": "ae", "\u00f8": "o", "\u00df": "ss", "\u0111": "d", "\u00f0": "d", "\u00fe": "th", "\u0131": "i" }, CAT_FOLD_RE = /[\u0142\u0153\u00e6\u00f8\u00df\u0111\u00f0\u00fe\u0131]/g;
-// js/smart.js fold, the same (both sides must agree: the page asks with words folded that way)
+// js/smart.js foldAll, the same (both sides must agree: the page asks with words folded that way). (3.8.7) Chinese, Japanese, Korean, Thai… letters kept
 function catFold(s) {
     s = String(s || "").toLowerCase();
     s = s.replace(CAT_FOLD_RE, function (c) { return CAT_FOLD[c]; });
-    try { s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) {}
+    try { s = s.normalize("NFD").replace(/[\u0300-\u036f\u3099\u309A]/g, ""); } catch (e) {}
     s = s.replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[\u0622\u0623\u0625\u0671]/g, "\u0627").replace(/\u0629/g, "\u0647").replace(/\u0649/g, "\u064A")
          .replace(/[\u060C\u061B\u061F\u066A-\u066D\u06D4]/g, " ");
-    return s.replace(/[^a-z0-9+\u0370-\u03FF\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0750-\u077F]+/g, " ").trim();
+    return s.replace(/[^a-z0-9+\u0370-\u03FF\u0400-\u04FF\u0530-\u05FF\u0600-\u06FF\u0750-\u077F\u0900-\u0963\u0966-\u11FF\u1780-\u17FF\u3041-\u3096\u30A1-\u30FA\u30FC\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]+/g, " ").trim();
 }
 function catName(target, kind) { return "c-" + crypto.createHash("sha1").update(String(target)).digest("hex").slice(0, 16) + "-" + kind; }
 function catStoreOpen(target, kind, keys) {

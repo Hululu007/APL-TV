@@ -398,7 +398,7 @@
     }
     function closeQuiet() { TV.popNav(on.nav); on.nav = null; layer.classList.remove("is-words"); }
     function hints() {
-        var touch = TV.TOUCH || TV.DESKTOP || TV.WEB, w = !!on.nav, l = w ? [["again", "\u25c0 \u25b6", T("Another Word")], ["words", "OK", T("Translate")], ["next", "\u25bc", T("Go On")]] : [["again", "\u25c0", T("Again")], ["words", "OK", T("Words")], ["next", "\u25b6", on.held ? T("Go On") : T("Next Line")], ["more", "\u25b2", T("Options")]];
+        var touch = TV.byHand() || TV.WEB, w = !!on.nav, l = w ? [["again", "\u25c0 \u25b6", T("Another Word")], ["words", "OK", T("Translate")], ["next", "\u25bc", T("Go On")]] : [["again", "\u25c0", T("Again")], ["words", "OK", T("Words")], ["next", "\u25b6", on.held ? T("Go On") : T("Next Line")], ["more", "\u25b2", T("Options")]];
         if (touch && w) l = [["next", "\u25bc", T("Go On")]];
         if (touch) l.push(["end", "", T("Close")]);
         elBtns.innerHTML = l.map(function (x) { return "<span data-b='" + x[0] + "'>" + (x[1] ? "<b>" + x[1] + "</b>" : "") + esc(x[2]) + "</span>"; }).join("");
@@ -479,7 +479,7 @@
             c._run = function () { if (!turned) { turned = true; card(); } };
             box.appendChild(c);
             if (!turned) btn(T("Show the Translation"), "eye", c._run); else { btn(T("Not Yet"), "restart", function () { say(false); }); btn(T("I Knew It"), "check", function () { say(true); }); }
-            if (TV.TOUCH || TV.WEB || TV.DESKTOP) c.addEventListener("click", function () { c._run(); });
+            if (TV.TOUCH || TV.WEB || TV.DESKTOP || TV.POINTER) c.addEventListener("click", function () { c._run(); });
         }
         if (all.length) btn(T("All My Words"), "list", everything);
         btn(T("Close"), "close", close);

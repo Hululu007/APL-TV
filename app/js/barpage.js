@@ -26,7 +26,7 @@
 
     /* kit: { root(), customTop(), setNav(nav), pop() } of js/settings.js */
     TV.barPage = function (kit) {
-        var mode = "live", held = null, before = null, nav, page, trays, name, lists, tiles, byHand = TV.TOUCH || TV.DESKTOP || TV.WEB;
+        var mode = "live", held = null, before = null, nav, page, trays, name, lists, tiles, byHand = TV.byHand() || TV.WEB;
         function read() { var l = TV.osd.barList(mode); lists = [l.filter(function (b) { return b.on; }), l.filter(function (b) { return !b.on; })]; }
         function save() { put(mode, lists[0].map(function (b) { return { id: b.id, on: true }; }).concat(lists[1].map(function (b) { return { id: b.id, on: false }; }))); }
         function where(id) { for (var i = 0; i < 2; i++) for (var j = 0; j < lists[i].length; j++) if (lists[i][j].id === id) return [i, j]; return null; }

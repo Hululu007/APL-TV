@@ -122,15 +122,21 @@ function unpack(s) {
     }
     do {
         last = get(1); type = get(2);
-        if (type !== 2) throw new Error("texts: a block is not known");
-        nl = get(5) + 257; nd = get(5) + 1; nc = get(4) + 4;
-        for (a = [], i = 0; i < 19; i++) a[OR[i]] = i < nc ? get(3) : 0;
-        L = tree(a);
-        for (a = []; a.length < nl + nd;) {
-            c = next(L);
-            if (c < 16) { a.push(c); continue; }
-            r = c === 16 ? a[a.length - 1] : 0;
-            for (k = c === 16 ? 3 + get(2) : c === 17 ? 3 + get(3) : 11 + get(7); k > 0; k--) a.push(r);
+        if (type === 1) {
+            /* (3.8.7) the codes everyone knows, for a short block: the last one of Polish held 55 letters, and the update could
+               not be made */
+            for (nl = 288, a = [], i = 0; i < 318; i++) a.push(i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : i < 288 ? 8 : 5);
+        } else {
+            if (type !== 2) throw new Error("texts: a block is not known");
+            nl = get(5) + 257; nd = get(5) + 1; nc = get(4) + 4;
+            for (a = [], i = 0; i < 19; i++) a[OR[i]] = i < nc ? get(3) : 0;
+            L = tree(a);
+            for (a = []; a.length < nl + nd;) {
+                c = next(L);
+                if (c < 16) { a.push(c); continue; }
+                r = c === 16 ? a[a.length - 1] : 0;
+                for (k = c === 16 ? 3 + get(2) : c === 17 ? 3 + get(3) : 11 + get(7); k > 0; k--) a.push(r);
+            }
         }
         L = tree(a.slice(0, nl)); D = tree(a.slice(nl));
         fl = L[2]; fd = D[2];

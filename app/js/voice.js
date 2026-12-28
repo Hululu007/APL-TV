@@ -176,7 +176,7 @@
     function openTitle(text) {
         var q = clean(text), cat = D.catalog();
         if (!q || !cat) return false;
-        var fold = TV.smart.fold, r = D.search(q, 12), want = fold(q);
+        var fold = TV.smart.foldAll, r = D.search(q, 12), want = fold(q);
         var all = r.movies.concat(r.series), hit = null;
         for (var i = 0; i < all.length && !hit; i++) if (fold(clean(all[i].title || all[i].name)) === want) hit = all[i];
         if (!hit && all.length === 1) hit = all[0];
@@ -235,7 +235,7 @@
     }
     // the card heard: chosen as OK on it (the page's own way: a channel plays, Continue Watching resumes, a service opens)
     function selectTitle(title) {
-        var f = TV.smart.fold, want = f(String(title || "")), hit = null, i;
+        var f = TV.smart.foldAll, want = f(String(title || "")), hit = null, i;
         if (!want) return false;
         if (!shown.length) onScreen();
         for (i = 0; i < shown.length && !hit; i++) if (f(shown[i].title) === want || shown[i].alias.some(function (a) { return f(a) === want; })) hit = shown[i];

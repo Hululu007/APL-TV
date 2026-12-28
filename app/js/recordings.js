@@ -123,7 +123,7 @@
     /* ---------- (2.0, n°10) a series: every airing of a programme on its channel ----------
        A rule per programme and channel, kept on this screen (the drive is here): the guide's next two days are looked
        at when the guide changes and every hour, and each airing not yet planned is planned like one chosen by hand. */
-    function norm(t) { return TV.smart.fold(String(t || "")).replace(/\s+/g, " ").trim(); }
+    function norm(t) { return TV.smart.foldAll(String(t || "")).replace(/\s+/g, " ").trim(); }
     function rules() { var l = TV.load("recRules", []); return Array.isArray(l) ? l : []; }
     function ruleOf(ch, title) { var n = norm(title); return rules().filter(function (r) { return r.ch === ch.id && r.t === n; })[0] || null; }
     function addRule(ch, p) {

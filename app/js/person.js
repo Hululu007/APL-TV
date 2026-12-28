@@ -256,7 +256,7 @@
         var b = el("div", "btn btn--primary person__btn", (icon ? TV.icon(icon, 30) : "") + "<span>" + esc(label) + "</span>");
         // (3.1) not where js/touch.js answers the finger (js/nav.js says why): the button ran twice, and the click that
         // follows a menu line touched the button that came under the finger
-        b.addEventListener("click", function (e) { e.stopPropagation(); if (!TV.TOUCH) run(); });
+        b.addEventListener("click", function (e) { e.stopPropagation(); if (!TV.TOUCH && !TV.POINTER) run(); });
         box.appendChild(b);
         var o = { el: b, run: run, label: label };
         btns.push(o);
@@ -339,7 +339,7 @@
     function groupSame(items) {
         var seen = {}, out = [];
         items.forEach(function (x) {
-            var k = x._ref ? "ref:" + x._ref.t + ":" + x._ref.y : TV.smart.fold(x.title || x.name) + ":" + (x.year || "");
+            var k = x._ref ? "ref:" + x._ref.t + ":" + x._ref.y : TV.smart.foldAll(x.title || x.name) + ":" + (x.year || "");
             if (seen[k]) { seen[k].versions = seen[k].versions || [seen[k]]; seen[k].versions.push(x); return; }
             seen[k] = x; x.versions = null; out.push(x);
         });

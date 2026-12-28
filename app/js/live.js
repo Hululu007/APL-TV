@@ -63,7 +63,7 @@
         root.appendChild(cardsBox);
         nextBox = el("div", "lv__next");
         root.appendChild(nextBox);
-        hint = el("div", "lv__hint", esc(T("OK: full screen · Hold OK: favorites, multiview")));
+        hint = el("div", "lv__hint", esc(TV.WEBOS ? T("OK: full screen · Hold OK: favorites") : T("OK: full screen · Hold OK: favorites, multiview")));
         root.appendChild(hint);
         cards = rowCards = new TV.HList({ clip: cardsBox, inner: inner, step: 336, viewW: 1728, render: renderCard, onFocus: onCardFocus,
             onWindow: function (a, b) { for (var i = a; i < b; i++) { var c = rowCards.items[i]; if (c) TV.prefetchLogo(c.logo); } wantPics(); } });
@@ -373,13 +373,14 @@
         cards.setActive(zone === "cards" && TV.shell.focusOn() === "view");
         var old = cardsBox.querySelector(".lv__empty");
         if (old) old.parentNode.removeChild(old);
-        if (!items.length) cardsBox.appendChild(el("div", "lv__empty", esc(c.id === "fav" ? T("No favorites yet: hold OK on a channel to add it.") : c.id === "own" ? T("Your Channels are made from your movies and series.") : T("No channels here."))));
+        if (!items.length) cardsBox.appendChild(el("div", "lv__empty", esc(noneText(c.id))));
         TV.epg.ensure(around(idx));
         showInfo(cards.current());
         infoFor = cards.current();          // so the header follows when the guide arrives after (view.refresh)
         schedulePreview(cards.current());
     }
 
+    function noneText(id) { return id === "fav" ? T("No favorites yet: hold OK on a channel to add it.") : id === "own" ? T("Your Channels are made from your movies and series.") : T("No channels here."); }
     // the channels whose programs are asked: those near the one you are on, or a whole screen of the wall
     function around(i) {
         if (!gridOn) return cards.items.slice(Math.max(0, i - 3), i + (listOn ? 12 : 8));
@@ -664,6 +665,12 @@
             if (later) setTimeout(go, 0); else go();
             return true;
         }
+        // (3.8.7, #249) one of Your Channels: in your language, once its sounds are known
+        function hear() {
+            if (own.ear || playing !== ch || more.own !== own) return;
+            var s = TV.osd.ownSound();
+            if (s) { own.ear = 1; TV.own.heard(ch, own, s); }
+        }
         // (2.4, #139) Samsung: the cushion this channel needs, and what tells it comes unevenly (timeshift's copy aside)
         var even = TV.TIZEN && (!url || more.ts || more.srv);
         TV.player.play(addr, playOpts = { shapeKey: "live:" + ch.id,
@@ -674,7 +681,8 @@
             buf: even ? LIVE_BUF[bufLevel(ch)] : null,
             onHiccup: even ? function (why) { hiccup(ch, why, rect); } : null,
             onBuffering: function (b) { if (TV.osd.playing()) TV.osd.buffering(b); else wait.classList.toggle("is-hidden", !b); },
-            onPlaying: function () { wait.classList.add("is-hidden"); if (TV.osd.playing()) TV.osd.buffering(false); if (own && !own.said) { own.said = 1; TV.own.started(ch, own); } },
+            onReady: own ? function () { own.ear = 0; setTimeout(hear, 0); } : null,
+            onPlaying: function () { wait.classList.add("is-hidden"); if (own) setTimeout(hear, 600); if (TV.osd.playing()) TV.osd.buffering(false); if (own && !own.said) { own.said = 1; TV.own.started(ch, own); } },
             // the picture moves: no spinner left, in Live TV or full screen
             onTime: function (ms) { if (own) TV.own.time(ch, own); if (!seen && more.tell) TV.toast(more.tell, true); if (!seen) { cameFor = ch.id; wallSoon(0); } seen = true; if (!wait.classList.contains("is-hidden")) wait.classList.add("is-hidden"); if (TV.osd.playing()) TV.osd.buffering(false); if (even) hiccupFree(ch); if (more.onTime) more.onTime(ms); },
             onReconnect: function (n) {
@@ -752,7 +760,9 @@
         if (!ctx) ctx = visible && cards.items.length ? cards.items : (D.isFav(ch.id) ? D.favChannels() : D.channelsIn(ch.cat));
         // (2.6) no picture yet: the page leaves at once for the player's loading sign (css/tv.css). It plays already: it fades off it
         document.body.classList.toggle("is-tuning", !wait.classList.contains("is-hidden"));
-        TV.osd.live(ch, ctx, function onClose(last) {
+        TV.osd.live(ch, ctx, function onClose(last, cat) {
+            // (3.8.7) another category chosen in the player's list: Live TV is on it (its page redrawn only when it shows)
+            if (cat && visible && last && cat !== TV.pref("liveCat") && cats.some(function (x) { return x.id === cat; })) { catIndex = catAt(cat); loadCategory(last.id); paintChips(); }
             // (2.4) the corner closed with Stop (js/osd.js pipEnd): nothing plays any more, nothing is kept playing
             if (TV.player.state() === "NONE") { playing = null; markPlaying(); if (last) select(last.id); return; }
             // Back from full screen: the interface comes back over the same picture
@@ -777,8 +787,9 @@
             for (var i = 0; i < cats.length; i++) if (cats[i].id === c.id) { catIndex = i; break; }
             loadCategory();
             zone = cards.items.length ? "cards" : "chips"; cards.setActive(zone === "cards"); paintChips();
-        }, cats.filter(function (x) { return x.id === "fav" || x.id === "recent" || x.id === "all" || x.mine || isPinned(x); }));
+        }, catTop());
     }
+    function catTop() { return categories().filter(function (x) { return x.id === "fav" || x.id === "recent" || x.id === "all" || x.mine || isPinned(x); }); }
     /* (2.4) PRE-CH outside the player (js/app.js "previous-channel", the mail of a user): the channel played before the
        one playing now (in Live TV's window, the Guide's), or the last one watched when nothing plays, full screen. The
        player has its own (js/osd.js recall). Two versions of one channel count as one. */
@@ -1519,7 +1530,7 @@
         release: function () { if (quiet && playing === quiet && !TV.osd.playing()) { TV.player.stop(); playing = null; markPlaying(); } quiet = null; }, pickCategory: pickCategory, listMarks: listMarks, severalLists: severalLists, guideMenu: guideMenu,
         // (3.1, #200) js/ownedit.js: one of Your Channels came or went (a season, a theme found, one made)
         regroup: function (changed) { if (!built || !visible || !changed()) return; var c = cats[catIndex], x = cards.current(); afterGroups(); if (c && c.own) loadCategory(x && x.id); },
-        recall: recall, categories: function () { if (!built || !visible) return false; if (col && zone !== "chips") toCol(); else chooseCategory(); return true; }, catFavItem: catFavItem, pinItem: pinItem, isPinned: isPinned, catList: categories };          // (2.4) the Guide's category held: all its channels in Favorites
+        recall: recall, categories: function () { if (!built || !visible) return false; if (col && zone !== "chips") toCol(); else chooseCategory(); return true; }, catFavItem: catFavItem, pinItem: pinItem, isPinned: isPinned, catList: categories, catTop: catTop, noneText: noneText };          // (2.4) the Guide's category held: all its channels in Favorites
     // a phone turned while Live TV shows: the picture at the top (upright) or behind everything (sideways)
     /* (3.8.1) a phone turned sideways while a channel plays at the top of the page: full screen, as YouTube's (it stayed small
        beside the list, under the tabs); turned upright again, the list is back under it. Back while it is held sideways gives

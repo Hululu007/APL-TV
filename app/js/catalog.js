@@ -47,7 +47,7 @@
             out.push(x);
         }
         l.forEach(add);
-        var cats = TV.person && TV.person.playlistCats ? TV.person.playlistCats(p) : [];
+        var cats = p.cats || (TV.person && TV.person.playlistCats ? TV.person.playlistCats(p) : []);          // (3.8.7) p.cats: a library of your media server (js/library.js)
         cats.forEach(function (c) { if (c.kind === kind) D.itemsIn(kind, c.cat.id).forEach(add); });
         return out;
     }
@@ -174,11 +174,11 @@
         cur = p; onBack = opts.onBack || null;
         var my = ++token, m = memo[p.id];
         untouched = true;                  // until a key or a touch: the titles take the focus when they come
-        if (!m) m = memo[p.id] = { kind: "movies", at: {}, genre: {} };
+        if (!m) m = memo[p.id] = { kind: opts.kind || "movies", at: {}, genre: {} };
         kind = m.kind; ctlIndex = CTLS.indexOf(kind); stripX = 0;
         markInto(brandEl, p);
         // its colour's light, soft, from the top left corner, the rest the page's own dark
-        var mk = MARKS[p.id] || {}, rgb = mk.glow || accent(p), a = mk.a || 0.3;
+        var mk = MARKS[p.id] || p.look || {}, rgb = mk.glow || accent(p), a = mk.a || 0.3;
         tintEl.style.background = "radial-gradient(1100px 620px at 0 0, rgba(" + rgb + "," + a + ") 0%, rgba(" + rgb + "," + Math.round(a * 40) / 100 + ") 42%, rgba(" + rgb + ",0) 100%)";
         root.setAttribute("aria-label", T("{name} Catalog", { name: p.name }));
         chipsEl.classList.remove("is-away"); root.classList.remove("is-scrolled");

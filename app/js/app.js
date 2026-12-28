@@ -11,7 +11,7 @@
     "use strict";
 
     var TV = global.TV, el = TV.el, esc = TV.esc, T = TV.t, D = TV.data;
-    TV.VERSION = "3.8.6";
+    TV.VERSION = "3.8.7";
     // a store's package (TV.STORE): no price nor link to buy elsewhere, the stores' rule
     TV.DONATE = TV.STORE ? "" : "https://aplsuite.com/supporter";     // (2.2.1) the Supporter page (Settings > About, the note now and then), was Ko-fi
     var BASE = [
@@ -42,6 +42,20 @@
     function barTab(id) { return TV.PORTRAIT && inGroup(id) ? groupTab() : id; }
     var tabEls = [], tabIndex = 0, focusOn = "tabs", current = null, prevTab = null;
 
+    /* (3.8.7, Reddit Wieczor19) Settings > Display > Order of the Tabs: your media server before Home, for one. tabOrder: the ids
+       in your order. A tab it doesn't name (a new one) stays after the one it usually follows; Search and Settings stay at
+       the end. A media server has another number on another screen, or added again: it takes the place of the one gone */
+    function isServer(id) { return /^m-/.test(id) && id !== "m-cloud" && id !== "m-files"; }
+    function inOrder(l) {
+        var o = TV.pref("tabOrder"), by = {}, m = [], end = [], out = [], spare;
+        if (!Array.isArray(o) || !o.length) return l;
+        l.forEach(function (t) { by[t.id] = t; (t.id === "search" || t.id === "settings" ? end : m).push(t); });
+        spare = m.filter(function (t) { return isServer(t.id) && o.indexOf(t.id) < 0; });
+        o = o.map(function (id) { return !by[id] && isServer(id) && spare.length ? spare.shift().id : id; });
+        o.forEach(function (id) { if (by[id] && m.indexOf(by[id]) >= 0 && out.indexOf(by[id]) < 0) out.push(by[id]); });
+        m.forEach(function (t, i) { if (out.indexOf(t) < 0) out.splice(i ? out.indexOf(m[i - 1]) + 1 : 0, 0, t); });
+        return out.concat(end);
+    }
     /* The tabs, with one per media server (Plex, Jellyfin, Emby: js/library.js) after Series */
     function buildTabs() {
         var media = TV.library ? TV.library.tabs() : [];
@@ -58,7 +72,7 @@
         // (3.0) Settings > Display > Podcasts Tab off
         if (TV.pref("podcastsTab") === false) base = base.filter(function (t) { return t.id !== "podcasts"; });
         var after = base.map(function (t) { return t.id; }).indexOf("series") + 1;
-        TABS = base.slice(0, after).concat(media, base.slice(after));
+        TABS = inOrder(base.slice(0, after).concat(media, base.slice(after)));
         var nav = TV.$("tabs");
         nav.innerHTML = "";
         // (2.1) a phone: the tabs in their capsule of glass, Search in its own circle beside it (iOS 26's bar)
@@ -297,6 +311,7 @@
             paintHead();                                  // (2.1) a phone: the page's top first, the page laid out under it
             var t0 = Date.now();
             viewOf(id).show();
+            if (TV.osd && TV.osd.pip) TV.osd.pip.place();
             if (TV.motion) TV.motion.page(TV.$("v-" + id), side < 0 ? 0 : i > side ? 1 : -1, old);          // (2.6) from the side of its tab
             if (TV.DEV) requestAnimationFrame(function () { requestAnimationFrame(function () { TV.log("page " + id + " shown in " + (Date.now() - t0) + " ms"); }); });
             if ((id !== "live" && id !== "guide") || TV.pref("startPlay") === "resume") TV.setPref("startTab", id === "settings" || id === "search" ? "home" : id);
@@ -526,9 +541,9 @@
     });
 
     TV.shell = {
-        screen: screen, go: go, toTabs: toTabs, toView: toView, step: step,
+        screen: screen, go: go, bring: bring, toTabs: toTabs, toView: toView, step: step,
         focusOn: function () { return focusOn; },
-        pages: function () { return TABS.filter(function (t) { return t.id !== "search" && t.id !== "settings"; }).map(function (t) { return { id: t.id, label: t.label }; }); },
+        pages: function () { return TABS.filter(function (t) { return t.id !== "search" && t.id !== "settings"; }).map(function (t) { return { id: t.id, label: t.label, icon: t.icon || t.sym || "grid" }; }); },
         // (2.3) Home from the phone's remote (js/remote.js): APL TV's Home as the remote's Home key, never out to the launcher
         home: function () { if (!atRest()) homeKey(); },
         // (2.3) the page can take the keys without a question first (Settings locked by a code, a kid's profile): js/touch.js
@@ -655,6 +670,18 @@
         if (Object.keys(fix).length) TV.profiles.update(p.id, fix);
         return p;
     }
+    /* (3.8.7, Reddit 28/12) A profile here that APL Launcher does not know: opened from it, APL TV took the launcher's each
+       time, never asked, and nobody else was reached. Who's Watching is asked, the launcher's profile first in it, and the
+       one chosen stays when the launcher opens APL TV again, until the launcher changes its own (lpSeen). Not for a kids
+       profile of the launcher, which opens on its own. */
+    var lpSeen = "";
+    function asksWho() { return TV.profiles.visible().length > 1 && TV.pref("whoAtStart") !== false; }
+    function leftOut(lp) {
+        var p = lp && TV.profiles.list().filter(function (x) { return x.id === lp.id; })[0];
+        return !!p && !p.kid && !p.simple && TV.profiles.launcherMisses();
+    }
+    // a title or a channel asked by the launcher, on a kids profile chosen here: only what it may see
+    function mayOpen(x) { return x && !(TV.profiles.isKid() && D.isHidden(x)) ? x : null; }
     /* (2.2.1) what the last request said, to tell a new one from the same one read again */
     var lastReqSig = "";
     function reqSig(m) {
@@ -668,12 +695,14 @@
             // another profile of APL Launcher while APL TV was open (opened again by the launcher, not just back in
             // front: Samsung gives the same app control again then): it starts again on its own
             var lp = launched ? launcherProfile(m) : null;
+            if (lp && lp.id !== TV.profiles.current().id && String(m.profile) === lpSeen && asksWho() && leftOut(lp)) lp = null;
+            if (launched && m.profile) lpSeen = String(m.profile);
             if (lp && (lp.id !== TV.profiles.current().id || lp._kidChanged) && D.catalog()) { TV.profiles.switchTo(lp.id); return true; }
             // (2.3) Simple TV (js/simpletv.js): one of its channels; APL Launcher's Home goes on to the launcher at rest
             if (TV.simple && TV.simple.on()) { if (TV.simple.request(m, launched)) toLauncher(m.back); return true; }
-            if (m.channel) { var ch = D.channel(m.channel); if (ch) { TV.live.play(ch); return true; } }
+            if (m.channel) { var ch = mayOpen(D.channel(m.channel)); if (ch) { TV.live.play(ch); return true; } }
             // From APL Launcher's Top Shelf: a title's page, or straight back into it
-            var cat = D.catalog(), byId = function (id) { return cat && D.titleById(id); };
+            var cat = D.catalog(), byId = function (id) { return cat && mayOpen(D.titleById(id)); };
             if (m.title && byId(m.title)) { TV.detail.open(byId(m.title)); return true; }
             if (m.resume && byId(m.resume)) {
                 var it = byId(m.resume), r = D.resumeOf(it.id);
@@ -692,7 +721,7 @@
             if (m.settings && TV.setup && /^(phone|media|plex|jellyfin|stremio)$/.test(m.settings)) { TV.setup.media(m.settings); return true; }
             // A search asked from outside (voice, APL Launcher): search=<words>
             if (m.search && TV.voice) { TV.voice.search(String(m.search).slice(0, 80)); return true; }
-            if (m.play === "last") { var last = D.channel(TV.pref("lastChannel")); if (last) { TV.live.play(last); return true; } }
+            if (m.play === "last") { var last = mayOpen(D.channel(TV.pref("lastChannel"))); if (last) { TV.live.play(last); return true; } }
         } catch (e) {}
         return false;
     }
@@ -709,15 +738,25 @@
         // Home's page first, under the player: Live TV and the Guide hand the channel to the player as they go
         if (current !== "home") go("home");
         if (player && !(TV.osd.pip && TV.osd.pip.start && TV.osd.pip.start())) { TV.log("home key: no corner here, the video stops"); TV.osd.close(); }
-        // the pages over Home's (a title, a sheet, a menu): each closes as Back closes it; one that stays is left alone
+        overHome();
+        if (TV.topNav() === screen) go("home");
+        TV.log("home key: APL TV's Home" + (player ? ", the video in the corner" : ""));
+    }
+    // the pages over Home's (a title, a sheet, a menu): each closes as Back closes it; one that stays is left alone
+    function overHome() {
         for (var n = 0; n < 8 && TV.topNav() !== screen; n++) {
             var s = TV.topNav();
             if (!s || !s.key || (TV.osd && s === TV.osd.screenNav)) break;
             try { s.key(TV.KEY.RETURN, { keyCode: TV.KEY.RETURN, preventDefault: function () {} }); } catch (e) { break; }
             if (TV.topNav() === s) break;
         }
-        if (TV.topNav() === screen) go("home");
-        TV.log("home key: APL TV's Home" + (player ? ", the video in the corner" : ""));
+    }
+    /* (3.8.7, #223) a page of APL TV from the player (js/playerset.js): the video goes on in the corner where the screen can */
+    function bring(id) {
+        if (current !== "home") go("home");
+        if (TV.osd.isOpen() && !TV.osd.pip.start()) TV.osd.close();
+        overHome();
+        if (TV.topNav() === screen) go(id, true);
     }
     function toLauncher(back) {
         var id = /^[A-Za-z0-9._-]{3,80}$/.test(String(back || "")) ? String(back) : "", A = global.APLAndroid;
@@ -1007,17 +1046,20 @@
         // (2.0) whose profile: APL Launcher's, or Who's Watching when several and you want it asked, then the playlists
         earlyReq = requestNow();
         // a profile already chosen during this run (Who's Watching, or a restart for another profile): it stays
-        var lp = TV.profiles.wasPicked() ? null : launcherProfile(earlyReq);
+        var lp = TV.profiles.wasPicked() ? null : launcherProfile(earlyReq), first = "";
+        lpSeen = String(earlyReq && earlyReq.profile || "");
+        var ask = asksWho() && !TV.profiles.wasPicked() && !TV.profiles.isSimple();
+        if (lp && ask && leftOut(lp)) { TV.log("profile from APL Launcher: " + lp.id + ", it does not know everyone here: asked"); first = lp.id; lp = null; }
         // (2.0) the profile of the last time, hidden since (Supporter off): the first one
         if (!lp && TV.profiles.hidden(TV.profiles.current().id)) { TV.profiles.use("main"); TV.log("profile hidden without Supporter: back to the first one"); }
         if (lp) { TV.profiles.use(lp.id); TV.profiles.picked(); TV.log("profile from APL Launcher: " + lp.id); }
         // (2.3) a Simple TV profile opens straight on its channels: leaving it is its list's Switch Profile
-        if (!lp && TV.profiles.visible().length > 1 && TV.pref("whoAtStart") !== false && !TV.profiles.wasPicked() && !TV.profiles.isSimple()) {
+        if (!lp && ask) {
             TV.$("boot").classList.add("is-hidden");
             /* (2.0) the version on screen works: a downloaded update is not set aside while you choose (boot.js gives it
                20 s to show something; Who's Watching left 20 s on screen put a good update aside, Android TV 07/12) */
             global.TV_BOOT_OK = true;
-            TV.whoIsWatching({ onPick: function (p) { TV.profiles.use(p.id); TV.profiles.picked(); TV.$("boot").classList.remove("is-hidden"); startData(); } });
+            TV.whoIsWatching({ _focus: first, onPick: function (p) { TV.profiles.use(p.id); TV.profiles.picked(); TV.$("boot").classList.remove("is-hidden"); startData(); } });
             return;
         }
         startData();

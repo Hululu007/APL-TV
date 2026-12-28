@@ -1568,7 +1568,7 @@
                 var k = titleKey(t);
                 if (k.length < 2 || asked[k] || idxFind(idx, k).length || extraFind(kind, k).length) return;
                 asked[k] = 1;
-                var w = S.fold(t).split(" ").filter(Boolean);
+                var w = S.foldAll(t).split(" ").filter(Boolean);
                 if (w.length) mine.push(w);
             });
         });
@@ -1620,7 +1620,7 @@
        it are made the first time and saved with it (a line each), the next searches read those only */
     var moreFound = { q: null };
     function searchMore(q0, done) {
-        var q = S.fold(q0);
+        var q = S.foldAll(q0);
         if (!capOn || !q || moreFound.q === q) return;
         var me = moreFound = { q: q, movies: [], series: [] }, words = q.split(" ").sort(function (a, b) { return b.length - a.length; }), t0 = Date.now(), n = 0;
         var parts = [];
@@ -1642,7 +1642,7 @@
                         if (typeof text === "string") return text;
                         return TV.idb.get(p.key + "/" + part).then(function (r) {
                             rows = r || [];
-                            var t = rows.map(function (x) { return S.fold(x[tp] || x[np] || "").replace(/\n/g, " "); }).join("\n");
+                            var t = rows.map(function (x) { return S.foldAll(x[tp] || x[np] || "").replace(/\n/g, " "); }).join("\n");
                             TV.idb.set(fkey, t);
                             return t;
                         });
@@ -2608,7 +2608,7 @@
         var l = wordsOn(), sig = l.join("\n");
         if (sig === wordFrom) return wordRe;
         wordFrom = sig;
-        var safe = l.map(function (w) { return S.fold(w).trim(); }).filter(Boolean).map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "[\\s:._-]+"); });
+        var safe = l.map(function (w) { return S.foldAll(w).trim(); }).filter(Boolean).map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "[\\s:._-]+"); });
         // no spaces between words in Chinese, Japanese, Thai: found anywhere there
         wordRe = safe.length ? new RegExp(safe.map(function (w) { return /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(w) ? w : "(?:^|[^a-z0-9\u00df-\u024f\u0370-\u06ff])" + w + "(?![a-z0-9\u00df-\u024f\u0370-\u06ff])"; }).join("|"), "i") : null;
         return wordRe;
@@ -2616,7 +2616,7 @@
     function wordHit(x) {
         var re = wordTest();
         if (!re) return false;
-        return re.test(x.kind ? vkNow(x) : S.fold(x.name || "")) || re.test(x.raw || x.name || "");
+        return re.test(x.kind ? vkNow(x) : S.foldAll(x.name || "")) || re.test(x.raw || x.name || "");
     }
     // how many titles and channels these words hide (for Settings)
     function wordCount() {
@@ -2682,7 +2682,7 @@
         if (v === undefined) { var t = (c.name || "") + " " + (c.raw || ""); v = kidMemo[k] = !c.adult && KID_RE.test(t) && !NOT_KID_RE.test(t); }
         return v;
     }
-    var kidKeys = {};
+    var kidKeys = {}, kidsLeft = 0;
     function kidOK(x) {
         var c = catOf(x);
         if (c.adult) return false;
@@ -2695,11 +2695,28 @@
         if (!TV.profiles.isKid()) return;
         // (2.1.3, #115) TMDB's children's and family titles, and every title rated up to the profile's age in your country
         // found now or kept from before (a kept list doesn't go through findTitles again): marked either way
+        kidsLeft = 4;
         ["x:kids", "x:age"].forEach(function (g) { g += TV.profiles.kidAge(); ["movies", "series"].forEach(function (kind) { genreItems(kind, g, true).then(function (list) {
+            kidsLeft = Math.max(0, kidsLeft - 1);
             (list || []).forEach(function (x) { (x.versions || [x]).forEach(function (v) { kidKeys[hideKey(v)] = 1; }); });
             TV.log("kids profile: " + (list || []).length + " " + kind + " for up to " + TV.profiles.kidAge() + " (" + g + ")");
             kidsCame();
+            if (!kidsLeft) { had = Object.keys(kidKeys).length; younger(); }
         }); }); });
+        /* (3.8.7) The lists are TMDB's most voted ones: at 12 or 15 a small child's film could be past their end, and was refused
+           to an older child. The younger ages' lists too, one after the other once these are there */
+        var who = TV.profiles.current().id, ages = [7, 12].filter(function (a) { return a < TV.profiles.kidAge(); }), todo = [], had = 0;
+        ages.forEach(function (a) { ["x:kids", "x:age"].forEach(function (g) { ["movies", "series"].forEach(function (k) { todo.push([k, g + a]); }); }); });
+        function younger() {
+            var t = todo.shift();
+            if (!TV.profiles.isKid() || TV.profiles.current().id !== who) return;
+            if (!t) { var more = Object.keys(kidKeys).length - had; if (more > 0) { TV.log("kids profile: " + more + " more from the younger ages"); kidsCame(); } return; }
+            // (genreItems marks a list's titles in kidKeys; here the other copies of each)
+            genreItems(t[0], t[1], true).then(function (list) {
+                (list || []).forEach(function (x) { (x.versions || [x]).forEach(function (v) { kidKeys[hideKey(v)] = 1; }); });
+                younger();
+            }, younger);
+        }
     }
     /* (2.4.2, #149) the four lists come one after the other: Home is made again once for them, a moment after the last
        one. It was made again four times, every cover with it */
@@ -3326,7 +3343,7 @@
     /* ---------- movies and series ---------- */
     /* The same title in several categories or qualities: one card, its versions behind it */
     // (2.0.3) joined: one flat text kept on each title, not three pieces held together (12 MB for 300,000 titles)
-    function versionKey(x) { return [S.fold(x.title || x.name), x.year || ""].join(":"); }
+    function versionKey(x) { return [S.foldAll(x.title || x.name), x.year || ""].join(":"); }
     // kept on the title: folding its name again for every list it is in was most of a big account's start (2.0.3)
     function vkOf(x) { return x._vk || (x._vk = versionKey(x)); }
     // (2.4.2) the same without keeping it, for what goes through every title once (its text on each was 30 MB a million)
@@ -3376,10 +3393,13 @@
     function versionPrefs() { return TV.load("prefVersion", {}) || {}; }
     function prefKey(x) { return (x.kind === "series" ? "s:" : "m:") + vkOf(x); }
     // (3.8.5, #250) from: the addon's copy it was chosen on, whose year may differ
+    // (3.8.7, #250) or the copy under another name ("The New Adventures of Lucky Luke" for "Les nouvelles aventures de Lucky
+    // Luke"): its card opens on the one chosen, until you choose it again from there
     function preferVersion(x, from) {
-        var p = versionPrefs(), keys = Object.keys(p);
+        var p = versionPrefs(), keys = Object.keys(p), back = !!from && !fromAddon(from) && p[prefKey(x)] === from.id;
         if (keys.length > 3000) keys.slice(0, keys.length - 3000).forEach(function (k) { delete p[k]; });
         [x, from].forEach(function (y) { if (y) { delete p[prefKey(y)]; p[prefKey(y)] = x.id; } });
+        if (back) delete p[prefKey(from)];
         TV.save("prefVersion", p);
         groupCache = {};
     }
@@ -3425,10 +3445,12 @@
     function addonsFirst() { return TV.pref("playFirst") === "addons"; }
     /* (2.5.8) A title opened from an addon's catalog that a playlist has too: the playlist's copy, so Play starts it (the
        addons' streams stay in Versions). Not when you chose an addon's stream for it, or began it from the addon */
-    function ownCopy(it) {
-        if (!it || !merged || !fromAddon(it)) return it;
+    function ownCopy(it, stay) {
+        if (!it || !merged) return it;
         // (3.8.5, #250) the playlist's copy you chose in Versions, whatever was begun from the addon before
-        var part = merged[it.kind === "series" ? "series" : "movies"], yours = part && part.byId.get(versionPrefs()[prefKey(it)]);
+        var part = merged[it.kind === "series" ? "series" : "movies"], pid = part && versionPrefs()[prefKey(it)], yours = pid && (part.byId.get(pid) || moreById(pid));
+        // (3.8.7, #250) a playlist's title whose copy under another name you chose (stay: opened to go on where you were)
+        if (!fromAddon(it)) return !stay && yours && yours !== it && !fromAddon(yours) && !isHidden(yours) && vkNow(yours) !== vkNow(it) ? yours : it;
         if (yours && !fromAddon(yours) && !isHidden(yours) && !(it.kind !== "series" && TV.stremio && TV.stremio.prefers(it.url))) return yours;
         if (addonsFirst()) return it;
         var all = versionsOf(it), own = all.filter(function (x) { return !fromAddon(x); }), r = resumes()[it.id];
@@ -3483,6 +3505,12 @@
     function speaks(x) {
         var c = catOf(x), l = c.lang ? "" : S.title(x.name || "").lang;
         return l ? (l === "multi" || l === TV.lang ? 2 : 0) : catSpeaks(c);
+    }
+    // (3.8.7, #249) of the titles that say their language, as many in yours as in others
+    function mostlyHere() {
+        var P = spokenOf(), yes = 0, no = 0;
+        if (P.most === undefined) { eachCat(function (c, n) { var t = catSpeaks(c); if (t === 2) yes += n; else if (!t) no += n; }); P.most = yes >= no; }
+        return P.most;
     }
     // whether your playlists have a real share of titles in your language (300, and one in twenty)
     function speaksHere() {
@@ -4060,7 +4088,7 @@
        account again, seconds each on a Fire TV 4K Max, and its keyboard froze). Made ahead, a slice at a time, when
        Search opens (prefold). */
     var foldsMade = false;         // (2.1.3) some titles have their searchable form (unfold lets them go)
-    function foldOf(x) { var n = x.title || x.name, o = x.orig || ""; return S.fold(n) + (o ? " " + S.fold(o) : ""); }
+    function foldOf(x) { var n = x.title || x.name, o = x.orig || ""; return S.foldAll(n) + (o ? " " + S.foldAll(o) : ""); }
     function folded(x) {
         if (TV.titles.isSmall(x)) return foldOf(x);                    // (2.4.2) a movie's or series': in forms (below)
         var n = x.title || x.name, o = x.orig || "";
@@ -4191,19 +4219,53 @@
     }
 
     /* (3.8.5, #250) The playlists' copies of a title opened on an addon's: under its name there or in your language (names),
-       of the same year, a year apart (each site counts from another release) or of no year said */
-    function playlistCopies(it, names) {
-        var y = +it.year || 0, out = [];
+       of the same year, a year apart (each site counts from another release) or of no year said.
+       (3.8.7, #250) Any title's: a playlist has a series once in each language, each under its own name. year: TMDB's, for
+       a title that says none. A short name in another language without a year ("Home") is no proof */
+    function playlistCopies(it, names, year) {
+        var y = +it.year || +year || 0, out = [], seen = {}, own = S.foldAll(it.title || it.name);
         [it.title || it.name].concat(names || []).forEach(function (n) {
-            if (n) (y ? [y, y - 1, y + 1, ""] : [""]).forEach(function (yy) {
+            var f = S.foldAll(n);
+            if (!f || seen[f]) return;
+            seen[f] = 1;
+            (y ? [y, y - 1, y + 1, ""] : [""]).forEach(function (yy) {
+                if (!yy && f !== own && f.length < 8 && !fromAddon(it)) return;
                 versionsOf({ kind: it.kind, title: n, year: yy }).forEach(function (x) { if (!fromAddon(x) && out.indexOf(x) < 0) out.push(x); });
+            });
+            // those of a playlist bigger than this device holds, once its helper has said them (copiesLater)
+            extraFind(it.kind === "series" ? "series" : "movies", titleKey(n)).forEach(function (x) {
+                var xy = +x.year || 0;
+                if (y && xy ? Math.abs(xy - y) > 1 : f !== own && f.length < 8 && !fromAddon(it)) return;
+                if (out.indexOf(x) < 0 && (TV.pref("showAdult") || !catOf(x).adult) && !isHidden(x)) out.push(x);
             });
         });
         return out;
     }
+    /* (3.8.7) The same names asked from the helper, for the titles it alone keeps: a playlist of 300,000 titles may have
+       the English copy in memory and not the French one. fn: called when it has answered */
+    function copiesLater(it, names, fn) {
+        var kind = it.kind === "series" ? "series" : "movies";
+        if (!helperParts(kind).length) return;
+        extraMatch(kind, new Map(), [it.title || it.name].concat(names).map(function (n) { return { t: n }; })).then(fn, function () {});
+    }
+    /* (3.8.7, #250) Whether your playlists speak several languages: their categories' marks and words, and the marks of
+       some titles. All in one language, a title has no copy under another name to look for */
+    var tongues = { of: null, n: 0 };
+    function manyTongues() {
+        if (!merged) return false;
+        if (tongues.of === merged) return tongues.n > 1;
+        var l = {};
+        eachCat(function (c) { var x = saidLang(c); if (x && x !== "multi") l[x] = 1; });
+        ["movies", "series"].forEach(function (k) {
+            var a = merged[k].items, step = Math.max(1, Math.floor(a.length / 200));
+            for (var i = 0; i < a.length; i += step) { var x = S.title(a[i].name || "").lang; if (x && x !== "multi") l[x] = 1; }
+        });
+        tongues = { of: merged, n: Object.keys(l).length };
+        return tongues.n > 1;
+    }
 
     function searchRun(q, limit) {
-        q = S.fold(q);
+        q = S.foldAll(q);
         if (!q || !merged) return { live: [], movies: [], series: [] };
         var words = q.split(" "), adult = TV.pref("showAdult"), hid = anyHidden();
         function match(x) {
@@ -4218,7 +4280,7 @@
         var max = limit || 40, esc = q.replace(/\+/g, "\\+"), ART = "(?:the|a|an|le|la|les|l|un|une|des|el|los|las|il|lo|gli|der|die|das|ein|eine|o|os|as|het|een) ";
         var STRONG = new RegExp("^(?:" + ART + ")?" + esc), SAME = new RegExp("^(?:" + ART + ")?" + esc + "$"), WORD = new RegExp("(?:^| )" + esc);
         function closeness(x) {
-            var t = S.fold(x.title || x.name);
+            var t = S.foldAll(x.title || x.name);
             return SAME.test(t) ? 0 : STRONG.test(t) ? 1 : WORD.test(t) ? 2 : 3;
         }
         function fits(x) { return (adult || !catOf(x).adult) && !(hid && isHidden(x)); }
@@ -4287,7 +4349,7 @@
        Suggestions). Counted in the searchable forms (js/smart.js fold: accents and case gone, the original names too,
        whatever the language of the title), at the start of a word twice as much. Only the first titles found count. */
     function nextChars(q, limit) {
-        var fq = S.fold(q), cnt = {};
+        var fq = S.foldAll(q), cnt = {};
         if (!fq || !merged) return cnt;
         if (/\s$/.test(q)) fq += " ";                      // fold() trims: the space just typed counts
         var t0 = now(), r = searchRun(q, limit || 80);
@@ -4316,7 +4378,7 @@
 
     restoreThemes();            // the titles already known for your hidden themes, before anything is drawn
     TV.data = {
-        loadKidTitles: loadKidTitles, kidCat: kidCat,
+        loadKidTitles: loadKidTitles, kidCat: kidCat, kidsAsking: function () { return kidsLeft > 0; },
         history: history, forgetHistory: forgetHistory, clearHistory: clearHistory,
         // the User Agent you gave a playlist (Settings), for the requests and streams of its server
         whyRefused: whyRefused,                                       // (2.4.4) js/osd.js
@@ -4331,7 +4393,7 @@
             }
             return "";
         },
-        accountEnded: accountEnded, sources: sources, ownInfo: ownInfo, foreign: foreign, speaks: speaks, catSpeaks: catSpeaks, speaksHere: speaksHere, addSource: addSource, changeFile: changeFile, removeSource: removeSource, updateSource: updateSource, normServer: normServer, xtreamFromUrl: xtreamFromUrl,
+        accountEnded: accountEnded, sources: sources, ownInfo: ownInfo, foreign: foreign, speaks: speaks, catSpeaks: catSpeaks, speaksHere: speaksHere, mostlyHere: mostlyHere, addSource: addSource, changeFile: changeFile, removeSource: removeSource, updateSource: updateSource, normServer: normServer, xtreamFromUrl: xtreamFromUrl,
         servers: servers, serverInUse: baseOf, useServer: useServer, urlAgain: urlAgain,
         forProfile: forProfile, profileSrcs: profileSrcsHere, setProfileSrcs: setProfileSrcs,          // (2.4, #119)
         setSkip: setSkip, loadSource: loadSource, busy: function () { return busyN > 0; }, onBusy: function (fn) { busyFns.push(fn); }, finished: finished, start: start, refresh: refresh, prefold: prefold, nextChars: nextChars, perfFlush: perfFlush, big: function () { return Object.keys(cats).some(function (k) { return big(cats[k]); }); }, loadingOf: function (id) { return loading[id] || null; }, catalogOf: function (id) { return cats[id] || null; }, readSaved: readSaved, onChange: onChange, rebuild: rebuild, xAuth: xAuth, regroup: function () { groupCache = {}; },
@@ -4353,7 +4415,7 @@
         buildThemes: buildThemes, checkTheme: checkTheme, themesOn: themesOn, catNameHidden: catNameHidden,
         searchMore: searchMore, cappedOf: cappedOf,           // (2.4.2) a playlist bigger than this device holds
         nextPage: nextPage,                                   // (3.6, #226) an addon's catalog, page after page
-        itemsIn: itemsIn, versionsOf: versionsOf, playlistCopies: playlistCopies, ownCopy: ownCopy, reRank: function () { groupCache = {}; fire("hidden"); }, vodUrl: vodUrl, vodInfo: vodInfo, seriesInfo: seriesInfo, search: search,
+        itemsIn: itemsIn, versionsOf: versionsOf, playlistCopies: playlistCopies, copiesLater: copiesLater, manyTongues: manyTongues, ownCopy: ownCopy, reRank: function () { groupCache = {}; fire("hidden"); }, vodUrl: vodUrl, vodInfo: vodInfo, seriesInfo: seriesInfo, search: search,
         xApi: xApi, parseM3U: parseM3U, pack: pack, unpack: unpack, findTitles: findTitles, titleIndex: titleIndex, genreItems: genreItems, listLate: function (kind, gid) { return !!late["genre|" + kind + ":" + gid]; }, addVirtual: addVirtual, keepVirtual: keepVirtual,
         genreReady: function (kind, gid) { return !!genreLists[kind + ":" + gid]; }, topReady: function (kind) { return !!topLists[kind]; }, topAll: function (kind) { return topLists[kind] || []; }
     };
