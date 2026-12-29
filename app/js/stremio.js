@@ -553,8 +553,12 @@
             l = l.filter(function (x) { return /^https?:/.test(x.link); });
             if (!l.length) throw new Error(T("Your addons gave no link for this channel."));
             if (TV.canUhd && !TV.canUhd()) { var uhd = function (x) { return qualityOf(textOf(x)) === "2160p" ? 1 : 0; }; l.sort(function (a, b) { return uhd(a) - uhd(b) || a.order - b.order; }); }
-            var t = liveTurn[url] = liveTurn[url] || { i: 0 }, x = l[t.i % l.length];
-            t.n = l.length;
+            var t = liveTurn[url] = liveTurn[url] || { i: 0 }, x, at = {};
+            // (3.8.8) the one you chose, found again by its name: its address is another one each time it is asked
+            l.forEach(function (y) { var k = (y.addon || "") + "|" + textOf(y).replace(/\s+/g, " "); at[k] = (at[k] || 0) + 1; y.key = k + "#" + at[k]; });
+            if (t.key) l.forEach(function (y, i) { if (y.key === t.key) t.i = i; });
+            x = l[t.i % l.length];
+            t.n = l.length; t.list = l;
             TV.log("stremio: channel, link " + (t.i % l.length + 1) + " of " + l.length + (x.addon ? " (" + x.addon + ")" : ""));
             return finalLink(x.link);
         });
@@ -562,9 +566,20 @@
     /* js/player.js: its link stopped. next: it never played, another of its links now. How many it has */
     function liveAgain(url, next) {
         var t = liveTurn[url] = liveTurn[url] || { i: 0 };
-        if (next) t.i++;
+        if (next) { t.i++; t.key = ""; }
         return t.n || 1;
     }
+    /* (3.8.8, #227) A match often has several streams in its addon (other cameras, languages, servers): the player's Versions
+       lists them. on: the one playing; { label: its name, sub: what the addon says of it, addon } */
+    function liveList(url) {
+        var t = liveTurn[url];
+        if (!t || !t.list || t.list.length < 2) return null;
+        return { on: t.i % t.list.length, list: t.list.map(function (x, i) {
+            var s = x.s, w = [s.name, s.title, s.description, (s.behaviorHints || {}).filename].map(function (v) { return typeof v === "string" ? v.trim().replace(/\s*\n\s*/g, " · ").replace(/\s+/g, " ") : ""; }).filter(function (v, n, all) { return v && all.indexOf(v) === n; });
+            return { label: (w[0] || (x.addon || "Stremio") + " " + (i + 1)).slice(0, 90), sub: w.slice(1).join(" · ").slice(0, 140), addon: x.addon || "" };
+        }) };
+    }
+    function livePick(url, i) { var t = liveTurn[url]; if (t && t.list && t.list[i]) { t.i = i; t.key = t.list[i].key; TV.log("stremio: channel, link " + (i + 1) + " of " + t.list.length + " chosen"); } }
     /* The account itself: its addons, and (2.2) their catalogs. Beyond them a title shows when your playlist has it, or
        when your addons have a stream for it, js/data.js findTitles */
     function firstAddons(src) {
@@ -1418,7 +1433,7 @@
                    link: { create: linkCreate, read: linkRead }, user: user, serverOf: serverOf, engine: engine, engineReady: engineReady, stremioInstalled: stremioInstalled, openStremio: openStremio,
                    addons: addons, install: install, remove: remove, move: move, catalog: catalog, kinds: kinds, configurable: configurable,
                    configureUrl: configureUrl, isAddonUrl: isAddonUrl, addonUrl: addonUrl, search: search, page: page,
-                   hasLive: hasLive, loadLive: loadLive, liveJobs: liveJobs, liveAgain: liveAgain, isLiveUrl: function (u) { return /^stremio:[^:]+:live:/.test(u || ""); },
+                   hasLive: hasLive, loadLive: loadLive, liveJobs: liveJobs, liveAgain: liveAgain, liveList: liveList, livePick: livePick, isLiveUrl: function (u) { return /^stremio:[^:]+:live:/.test(u || ""); },
                    account: account, failed: failed, isLocal: isLocal, urlFor: urlFor, prefers: prefers, isPick: isPick, forget: forget, episodes: episodes,
                    imdbOf: imdbOf, imdbByName: imdbByName, knownHas: knownHas, origLang: origLang, langScore: langScore,
                    wantHas: wantHas, wantHasImdb: wantHasImdb, onHas: onHas, isReason: function (s) { return !!said && s === said; }, mayPlay: mayPlay,

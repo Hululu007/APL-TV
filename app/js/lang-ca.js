@@ -4,9 +4,6 @@
    that is missing here is in Spanish. Same keys, same {name} placeholders.
    ============================================================ */
 window.TV_LANG_CA = {
-    "Back, Play and Forward": "Enrere, Reprodueix i Endavant",
-    "Three buttons under the timeline of a movie or an episode, and around Pause in Live TV.": "Tres botons sota la barra de temps d'una pel·lícula o d'un episodi, i al costat de Pausa a la TV en directe.",
-    "Forward": "Endavant",
     "Bring Your Playlists to This Screen?": "Vols portar les teves llistes a aquesta pantalla?",
     "Your account holds playlists this screen does not have yet. They come with your Plex, Jellyfin and Stremio accounts and your keys, and this screen's go to your account too. To change it later: Settings > APL TV Account > Sync Playlists and Accounts.": "El teu compte té llistes que aquesta pantalla encara no té. Arriben amb els teus comptes de Plex, Jellyfin i Stremio i les teves claus, i les d'aquesta pantalla també van al teu compte. Per canviar-ho més tard: Configuració > Compte d'APL TV > Sincronitza llistes i comptes.",
     "Bring Them": "Porta-les",
@@ -3413,6 +3410,9 @@ window.TV_LANG_CA = {
     "A 1930s movie palace: your film on its screen, between velvet curtains.": "Un palau del cinema dels anys 30: la teva pel·lícula a la pantalla, entre cortines de vellut.",
     "Space Station": "Estació espacial",
     "3D Themes": "Temes en 3D",
+    "Title Page Buttons": "Botons de la pàgina d'un títol",
+    "On the page of a movie or a series: round buttons with their sign, all on one line, or their names in full.": "A la pàgina d'una pel·lícula o sèrie: botons rodons amb la seva icona, tots en una línia, o els seus noms sencers.",
+    "A part of APL TV on this TV is still from before 2.0 and can't update itself: the new movies and series of your playlist no longer arrive. Install APL TV once again the way you first installed it (APL Launcher Setup, Apps2Samsung, or its .ipk on LG). Your playlists and settings stay. After that, it updates itself.": "Una part d'APL TV en aquest televisor encara és d'abans de la 2.0 i no es pot actualitzar sola: les pel·lícules i sèries noves de la teva llista ja no arriben. Torna a instal·lar APL TV com el primer cop (APL Launcher Setup, Apps2Samsung o el seu .ipk a LG). Les teves llistes i ajustos es conserven. Després s'actualitza sola.",
     "OK on an Episode": "OK en un episodi",
     "Tap on an Episode": "Tocar un episodi",
     "Show It First": "Mostra'l primer",

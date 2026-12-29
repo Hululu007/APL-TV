@@ -43,7 +43,8 @@
     }
 
     // Updates only on the screen, Samsung, LG or Android (the PC preview always runs the local files)
-    var onTv = !!(global.tizen || global.PalmSystem || global.PalmServiceBridge || global.webOSSystem || global.APLAndroid);
+    // (3.8.8, #252) and in the computer app: Linux and Mac downloaded each update, offered the restart and never ran it
+    var onTv = !!(global.tizen || global.PalmSystem || global.PalmServiceBridge || global.webOSSystem || global.APLAndroid || global.APLDesktop);
     var bundle = onTv ? readBundle() : null;
     /* (2.4) a version downloaded before the app itself was updated (a new .apk, .wgt or .ipk) never runs again, and it
        kept up to 3.2 of the 5.2 million characters the page may keep, the room of the favorites and settings (#133):

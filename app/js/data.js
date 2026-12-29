@@ -483,6 +483,7 @@
             if (!keepVod && hadVod && (TV.TIZEN || TV.WEBOS) && !prevC.unfinished && big(prevC) && (liveHow.miss === "old" || liveHow.miss === "down" || liveHow.miss === "error")) {
                 keepVod = true;
                 keptWhy = liveHow.miss === "old" ? "its helper, from before 2.0.3, can't read big lists" : "its helper does not answer";
+                if (liveHow.miss === "old") TV.save("vodStuck", 1);          // (3.8.8) told at the next start: js/app.js tellOldHelper
             }
             if (keepVod) { out.keptVod = true; TV.log("refresh of " + src.name + ": its channels only (" + (keptWhy || (TV.SMALL ? "little memory" : "a big playlist, its movies once a day")) + "), its movies and series stay"); return null; }
             if (skipped(src, "movies")) return [[], []];
@@ -994,6 +995,8 @@
         var vodKept = !!(c.keptVod && prev);
         if (vodKept) { c.movies = prev.movies; c.series = prev.series; }      // a refresh of the channels only (liveOnly)
         delete c.keptVod;
+        c.vodAt = vodKept ? prev.vodAt || 1 : c.at;                // (3.8.8) when its movies and series were read, apart from its channels (fullDue)
+        if (!vodKept && TV.load("vodStuck", 0)) TV.drop("vodStuck");
         delete c.newOnly;
         if (src.type === "stremio") { c.liveAt = failed.live && prev ? prev.liveAt || 1 : Date.now(); if (failed.live && prev && prev.live) c.live = prev.live; }   // (3.8.4) its addons' channels did not come: the ones from before
         ["live", "movies", "series"].forEach(function (k) { if (skipped(now, k)) { c[k] = none(k); if (c.grown) delete c.grown[k]; } });
@@ -1011,6 +1014,7 @@
                 else c.unfinished = true;
             }
         });
+        if (missed.length === 2) c.vodAt = prev && prev.vodAt || 1;            // neither came: still due
         if (missed.length) {
             if (!retryTimers[src.id]) retryTimers[src.id] = setTimeout(function () { whenQuiet(function () { delete retryTimers[src.id]; refresh([src]); }); }, 10 * 60000);
             if (missed.indexOf("movies") >= 0 && !c.movies.items.length) TV.toast(T("{name}: the movies did not arrive ({error}). APL TV tries again in 10 minutes.", { name: src.name, error: failed.movies || T("no list") }), true);
@@ -1726,6 +1730,7 @@
             var head = { id: id, v: c.v || 1, at: c.at, type: c.type, account: c.account || null, epgUrl: c.epgUrl || "", live: pack(c.live, "live", id), parts: 3, saved: saved };
             if (c.unfinished) head.unfinished = true;
             if (c.liveAt) head.liveAt = c.liveAt;
+            if (c.vodAt) head.vodAt = c.vodAt;
             if (c.addonCats) head.addonCats = true;          // (2.2, #106) a Stremio source's catalogs: read back at the next start
             if (c.tail) head.tail = c.tail;                  // (2.4.8) a portal's categories read to their end (js/stalker.js tailPages)
             if (c.dropY) head.dropY = c.dropY;               // (2.4.2) the year a provider gives all its titles (loadXtream sink)
@@ -1914,7 +1919,7 @@
         staleWait = true;
         var heavy = old.some(function (s) { return medium(cats[s.id]); }), mark = TV.load("bigRefresh", null);
         if (mark && Date.now() - mark.at < bigWait(mark)) TV.log("the last full refresh of a big playlist closed APL TV" + (mark.n > 1 ? " (" + mark.n + " times in a row)" : "") + ": its channels only, its movies and series again after " + new Date(mark.at + bigWait(mark)).toISOString().slice(0, 16).replace("T", " ") + " UTC");
-        whenQuiet(function () { staleWait = false; refresh(old, function () {}, function (s) { return s.type === "stalker" ? !stalkerFull(s) : TV.SMALL || (big(cats[s.id]) && !fullDue(s)); }); }, heavy);
+        whenQuiet(function () { staleWait = false; refresh(old, function () {}, function (s) { return s.type === "stalker" ? !stalkerFull(s) : (TV.SMALL || big(cats[s.id])) && !fullDue(s); }); }, heavy);
     }
     setInterval(function () {
         if (!merged || busyN > 0) return;
@@ -1963,10 +1968,15 @@
        back each day. Refresh Now (Settings, the playlist) still reads it all. */
     function bigWait(mark) { var n = mark && mark.n || 1; return (n >= 3 ? 7 : n === 2 ? 3 : 1) * DAY; }
     function big(c) { return !!c && ((c.live && c.live.chans.length || 0) > 20000 || count(c) > 80000); }
+    /* (3.8.8) By the date of its movies and series (vodAt), not the playlist's: reading the channels alone every 6 hours renewed
+       that one, so a big playlist opened each day never had its movies read again, and the new ones did not
+       show. In Light Mode they were never read again unless asked for: once a day too now, every
+       3 days for a heavy list. A device of very little memory: every 7 days, and a big list only when you ask (Refresh Now) */
     function fullDue(s) {
-        var c = cats[s.id], mark = TV.load("bigRefresh", null);
+        var c = cats[s.id], mark = TV.load("bigRefresh", null), heavy = TV.SMALL && medium(c);
         if (mark && mark.id === s.id && Date.now() - mark.at < bigWait(mark)) return false;
-        return !c || !!c.unfinished || Date.now() - (c.at || 0) > DAY || (c.v || 1) < CATALOG_V;
+        if (heavy && TV.LOW_RAM && big(c)) return false;
+        return !c || !!c.unfinished || Date.now() - (c.vodAt || 0) > (!heavy ? 1 : TV.LOW_RAM ? 7 : 3) * DAY || (c.v || 1) < CATALOG_V;
     }
     function whenQuiet(fn, heavy) {
         var since = Date.now();
@@ -1996,7 +2006,7 @@
         list = (list || sources().filter(function (s) { return forProfile(s); })).filter(function (s) { return !s.off; });
         var light = false;
         return sequence(list, function (s) {
-            var only = typeof liveOnly === "function" ? liveOnly(s) : liveOnly, watch = !only && big(cats[s.id]);
+            var only = typeof liveOnly === "function" ? liveOnly(s) : liveOnly, watch = !only && (big(cats[s.id]) || (TV.SMALL && medium(cats[s.id])));
             if (watch) {
                 // still there at the next start: it closed APL TV; (2.4.2) n: how many times in a row
                 var was = TV.load("bigRefresh", null);

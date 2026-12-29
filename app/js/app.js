@@ -11,7 +11,7 @@
     "use strict";
 
     var TV = global.TV, el = TV.el, esc = TV.esc, T = TV.t, D = TV.data;
-    TV.VERSION = "3.8.7";
+    TV.VERSION = "3.8.8";
     // a store's package (TV.STORE): no price nor link to buy elsewhere, the stores' rule
     TV.DONATE = TV.STORE ? "" : "https://aplsuite.com/supporter";     // (2.2.1) the Supporter page (Settings > About, the note now and then), was Ko-fi
     var BASE = [
@@ -882,12 +882,14 @@
        doesn't start there at all (an old Node), so it never replaced itself either */
     setTimeout(function () { if (TV.TIZEN && TV.helperBroken) tellOldHelper("broken"); }, 60000);
     function tellOldHelper(v, android) {
-        if (TV.pref("oldHelperTold") === String(v)) return;
+        // (3.8.8) told once more when its new movies can't come at all (js/data.js vodStuck): "slower" did not say it
+        var stuck = !android && v !== "broken" && !!TV.load("vodStuck", 0), told = String(v) + (stuck ? "+" : "");
+        if (TV.pref("oldHelperTold") === told) return;
         if (busy() || TV.topNav() !== screen || TV.$("alert").classList.contains("is-open")) { setTimeout(function () { tellOldHelper(v, android); }, 60000); return; }
-        TV.setPref("oldHelperTold", String(v));
+        TV.setPref("oldHelperTold", told);
         TV.log("told: install APL TV once again (helper " + v + ")");
         dropIfBusy(TV.alert({ title: T("Install APL TV Once Again"),
-            message: android ? T("This APL TV app is from before 2.0 and can't update itself, so big playlists are slower and APL TV can stop answering. Install the latest APL TV once, from aplsuite.com or its GitHub page.") : v === "broken" ? T("A part of APL TV can't start on this TV with the version that was installed, so big playlists and guides are slower and APL TV can close. Install APL TV once again the way you first installed it (APL Launcher Setup or Apps2Samsung). After that, it updates itself.") : T("A part of APL TV on this TV is still from before 2.0 and can't update itself, so big playlists and guides are slower and APL TV can close. Install APL TV once again the way you first installed it (APL Launcher Setup, Apps2Samsung, or its .ipk on LG). After that, it updates itself.") }));
+            message: android ? T("This APL TV app is from before 2.0 and can't update itself, so big playlists are slower and APL TV can stop answering. Install the latest APL TV once, from aplsuite.com or its GitHub page.") : v === "broken" ? T("A part of APL TV can't start on this TV with the version that was installed, so big playlists and guides are slower and APL TV can close. Install APL TV once again the way you first installed it (APL Launcher Setup or Apps2Samsung). After that, it updates itself.") : stuck ? T("A part of APL TV on this TV is still from before 2.0 and can't update itself: the new movies and series of your playlist no longer arrive. Install APL TV once again the way you first installed it (APL Launcher Setup, Apps2Samsung, or its .ipk on LG). Your playlists and settings stay. After that, it updates itself.") : T("A part of APL TV on this TV is still from before 2.0 and can't update itself, so big playlists and guides are slower and APL TV can close. Install APL TV once again the way you first installed it (APL Launcher Setup, Apps2Samsung, or its .ipk on LG). After that, it updates itself.") }));
     }
     /* (2.5.9, #84) An LG TV of little memory with APL TV's 4K version: 1080p proposed, once */
     function uhdHint(tries) {

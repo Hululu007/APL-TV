@@ -47,11 +47,15 @@ Then add your playlist: on a TV, APL TV shows a QR code and you type your link o
 
 ## What's new
 
+- **A lighter page for each movie and series**: Play, then every button on one line, round ones with their sign and their name under the one you are on. The words are one setting away (Settings › Display › Appearance).
+- **Choose the stream of a match**: when a Stremio addon gives several for a live channel or a match, **Versions** in the player lists them.
+- **LG's Magic Remote**: point at anything and press OK; the wheel scrolls every page and list, and a long press opens the same menus.
+- **Pick the version of an episode**: OK on an episode shows it at the top of the page, with Play and its versions, before it starts. **Versions** also finds the copies your playlist has under another name (its title in another language), and **One Source Only** searches one playlist or one addon alone.
 - **Simkl**: link your account with a code, and your list, your history and where you stopped are the same here and in Simkl's other apps. **Feature tips**: a small bubble says what a button does when you come near it for the first time.
 - **Pictures of what is on**: the cards of Live TV, the page behind them and Tonight show the program's own picture. The **TV Guide** says more at the top: the channel's logo, the genre, the age rating, the episode, the score and the plot. You choose how many past and upcoming days it holds.
 - **Live TV and the TV Guide your way**: the channels in a row, as a list with their long names whole, or as a wall of large pictures where the channel you stay on plays in place; the categories in a column on the left; one tab for both if you use only one; and channel numbers you can turn off. In the guide, its own text size, compact rows, a glass guide over the channel, a wide column for long names, or no names at all, and new episodes have their NEW tag.
-- **Your player, your buttons**: show, hide and move each button of the player, for live TV and for movies, with the remote or by dragging them on your phone's page. The clock over the video has its own size and shade. APL TV can also start **where you left off**, or always on a movie or a series you choose.
-- **Multiview, a small one on top**: one channel or movie on the whole screen, a small one over it in the corner (computers, phones, tablets, Android TVs and the browser). The names on the videos can be hidden. On a phone held upright, two channels **one above the other**.
+- **Your player, your buttons**: show, hide and move each button of the player, for live TV and for movies, with the remote or by dragging them on your phone's page. Add a **Settings** button that opens a panel over the video, or keep **Back, Play and Forward** in the middle. The clock over the video has its own size and shade. APL TV can also start **where you left off**, or always on a movie or a series you choose.
+- **Multiview, a small one on top**: one channel or movie on the whole screen, a small one over it in the corner (computers, phones, tablets, Android TVs and the browser). The names on the videos can be hidden. On a phone held upright, two channels **one above the other**; on an open foldable or a tablet too, on the whole screen.
 - **Your debrid service as a library**: sign in to Real-Debrid, AllDebrid, Premiumize or TorBox with a code, find what your account holds in **My Cloud**, and use several services that take over from each other.
 - **Opening Cards**: a poster you stay on opens into a wide picture, or a much larger one if you like, and plays its trailer. Movies and series from portals, addons and media servers start sooner.
 - **Podcasts**: video and audio shows, search, speed and your place in each episode, without any playlist.
@@ -136,7 +140,7 @@ The same app on every screen: same look, same features, same updates.
 - **Text Size** from normal to extra large, **screen protection for OLED screens**, **Light Mode** for devices with 1 GB of memory, **Reduce Motion**.
 - **Reminders**, alerts on your phone through ntfy, Settings locked by a code, and a private session.
 - **Voice with Alexa.** The small [APL TV skill](alexa-skill/) brings your searches and channels to APL TV: "Alexa, ask APL TV to put on M6".
-- **Automatic updates.** On TVs and computers, APL TV checks this repository every 6 hours and updates itself when nothing is playing; your playlists and settings stay. Store versions are updated by their store. Settings › Updates, with a Stable or Beta channel.
+- **Automatic updates.** On TVs and computers (Mac and Linux from version 3.8.8), APL TV checks this repository every 6 hours and updates itself when nothing is playing; your playlists and settings stay. Store versions are updated by their store. Settings › Updates, with a Stable or Beta channel.
 - **Send a Report and crash reports**, never without your OK.
 - English, French, German, Spanish, Italian, Polish, Portuguese (Brazil and Portugal), Catalan, Turkish, Arabic and Chinese, Simplified and Traditional (it follows your screen's language).
 

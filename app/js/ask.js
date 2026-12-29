@@ -91,6 +91,7 @@
         oledMode: { n: T("OLED Mode"), v: [["auto", T("Automatic")], ["on", T("On")], ["off", T("Off")]], no: function () { return !TV.saver; } },
         screenMargin: { n: T("Screen Margins"), v: [[0, T("None")], [2, "2 %"], [4, "4 %"], [6, "6 %"]], no: function () { return !(TV.margins && TV.margins.on()); } },
         topBar: { n: T("Top Bar"), v: [["words", T("Words")], ["icons", T("Icons")], ["both", T("Icons and Words")]], off: "words" },
+        titleBtns: { n: T("Title Page Buttons"), v: [["icons", T("Icons")], ["words", T("Words")]], off: "icons" },
         theme: { n: T("Theme"), v: [["night", T("Night")], ["graphite", T("Graphite")], ["ocean", T("Ocean")], ["violet", T("Violet")], ["forest", T("Forest")], ["wine", T("Wine")], ["amber", T("Amber")]], off: "night" },
         accent: { n: T("Accent Color"), v: [["blue", T("Blue")], ["indigo", T("Indigo")], ["purple", T("Purple")], ["pink", T("Pink")], ["red", T("Red")], ["orange", T("Orange")], ["yellow", T("Yellow")], ["green", T("Green")], ["mint", T("Mint")], ["graphite", T("Graphite")]], off: "blue" },
         vodInfo: { n: T("Plot Above the Posters"), v: "onoff", off: true, no: function () { return TV.PORTRAIT; } },

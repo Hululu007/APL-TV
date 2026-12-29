@@ -755,6 +755,13 @@ body.no-spoil .match.is-revealed .spoil { filter: none; }
 /* Reduce Motion (Settings > Display): nothing moves by itself, solid panels instead of glass */
 body.reduce *, body.reduce *::before, body.reduce *::after { transition: none !important; animation: none !important; }
 body.reduce .glass, body.reduce .menu, body.reduce .alert { background-color: rgb(30,32,38) !important; }
+/* (3.8.8, #223) over a video, the picture stays in sight around a menu or a question there too, and in Light Mode: that color hid it
+   whole, even beside the player's Settings (.osd-r) */
+body.reduce.is-fullscreen .menu, html.lite body.is-fullscreen .menu { background-color: rgba(0,0,0,0.5) !important; }
+body.reduce.is-fullscreen .osd-r.menu, html.lite body.is-fullscreen .osd-r.menu, body.reduce.is-fullscreen .osd-l.menu, html.lite body.is-fullscreen .osd-l.menu { background-color: transparent !important; }
+body.reduce.is-fullscreen .alert:not(.is-soft), html.lite body.is-fullscreen .alert:not(.is-soft) { background-color: rgba(0,0,0,0.7) !important; }
+body.reduce.is-fullscreen .menu__panel { background-color: rgb(30,32,38); }
+html.lite body.is-fullscreen .menu__panel { background: rgb(46,49,58); }              /* (not the color of the player's bar under it) */
 
 /* A title's extras (detail.js makeVideo): YouTube's picture at 16:9 */
 .card--video { width: 384px; } .card--video.is-focused { transform: scale(1.07); }
@@ -2424,6 +2431,20 @@ html.is-portrait .match__tabs.seg { max-width: var(--cw); }
 .mc--conf .mc__ev .mc__tick { font-size: 19px; font-weight: 600; }
 
 .detail__btns.is-two { flex-wrap: wrap; margin-bottom: 10px; max-width: 1728px; }
+/* (3.8.8) the buttons in signs, on one line (js/detail.js lay): the name of the one you are on under it; with a finger or a mouse, all of them */
+.detail__btns.has-ico { align-items: center; margin-bottom: 40px; }
+.detail__desc ~ .detail__people:not(:last-child) { margin-bottom: 30px; }
+.btn--ico { position: relative; flex: none; }
+.btn__n { position: absolute; left: -120px; right: -120px; top: 100%; margin-top: 12px; text-align: center; font-size: 22px; line-height: 1.2; font-weight: 600; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,0.7); white-space: nowrap; visibility: hidden; pointer-events: none; }
+.btn--ico.is-focused .btn__n { visibility: visible; }
+.btn--ico.is-on > svg { color: #30d158; } .btn--ico.is-on.is-focused > svg { color: #1d7a37; }
+.btn__lock { position: absolute; right: -5px; top: -5px; width: 32px; height: 32px; border-radius: 16px; background: rgb(24, 26, 34); color: #fff; display: flex; align-items: center; justify-content: center; }
+html.is-touch .btn--ico { margin-left: 15px; margin-right: 15px; }
+html.is-touch .detail__btns.has-ico { margin-bottom: 78px; }
+html.is-touch .btn__n, html.is-touch .btn--ico.is-focused .btn__n { visibility: visible; left: -27px; right: -27px; white-space: normal; font-size: 20px; color: rgba(255,255,255,0.86); }
+html.is-portrait:not(.is-wide) .detail__btns.has-ico { align-self: stretch; justify-content: space-around; gap: 24px 0; margin-bottom: 92px; }
+html.is-portrait:not(.is-wide) .detail__btns.has-ico > .btn--primary, html.is-portrait:not(.is-wide) .detail__btns.has-ico > .btn--dl { flex: 1 0 100%; box-sizing: border-box; height: 84px; border-radius: 42px; font-size: 29px; }
+html.is-portrait:not(.is-wide) .btn--ico { width: 84px; height: 84px; border-radius: 42px; margin-left: 0; margin-right: 0; }
 .detail__btns.is-two .btn { margin-bottom: 14px; }
 /* (2.5) TVs without flex gap: the second line starts where the first does (it was a gap further) */
 .no-gap .detail__btns.is-two { margin-left: -22px; } .no-gap .detail__btns.is-two > * { margin-left: 22px; }

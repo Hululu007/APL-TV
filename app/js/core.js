@@ -655,7 +655,7 @@
                      podcastsTab: 1, podSpeed: 2,                   // (3.0) js/podcasts.js
                      timeFormat: 1, bannerMine: 2, bannerOff: 2,                  // (3.1, #119) 12 or 24 hours, #196 My List in Home's banner
                      showTrailers: 1,                               // (3.1) js/beforemovie.js
-                     cardShape: 1, cwCards: 1, cardEdge: 1, coverMarks: 1, openCards: 1, watchLog: 1,
+                     cardShape: 1, cwCards: 1, cardEdge: 1, titleBtns: 1, coverMarks: 1, openCards: 1, watchLog: 1,
                      catsPlace: 1, vodCatsPlace: 1, liveLook: 1,                     // (3.6) js/catcol.js, (3.6.2) js/live.js
                      sportsChannels: 1, sportsLang: 1, sportsCcs: 1 };            // (#119) its own sports channels                    // (2.4.9, #172) its cards: a child's choice stays on its profile
     var pprefs = profileId !== "main" ? (TV.load("prefs@" + profileId, {}) || {}) : null, kidNow = false;

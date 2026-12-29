@@ -98,6 +98,8 @@
         var mid = (t.l + t.r) / 2, x = Math.max(M + S.left, Math.min(W - M - S.right - w, mid - w / 2)), side = "", y;
         // a line of a list as wide as the page: the bubble at its end
         if (t.r - t.l > w * 1.3) { mid = doc.documentElement.dir === "rtl" ? t.l + w / 2 + 30 : t.r - w / 2 - 30; x = mid - w / 2; }
+        // (3.8.8) a round button's name is under it (css: .btn__n), its neighbor's too: the bubble goes below the names
+        [cur.e, o && f.e].forEach(function (e, n) { var nm = e && e.querySelector && e.querySelector(".btn__n"), b = nm ? nm.getBoundingClientRect().bottom / k : 0; if (b) { t.b = Math.max(t.b, b); if (n) o.b = Math.max(o.b, b); } });
         function free(y0) { return y0 >= M + S.top && y0 + h <= H - Math.max(M / 2, foot + 12) - S.bottom && !(o && x < o.r + 6 && x + w > o.l - 6 && y0 < o.b + 6 && y0 + h > o.t - 6); }
         // under it; over it in the player, whose timeline is under its buttons; the other side when something is there
         var up = t.t - G - h, down = t.b + G, over = !!(cur.e.closest && cur.e.closest(".osd"));

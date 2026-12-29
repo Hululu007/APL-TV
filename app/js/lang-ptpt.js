@@ -5,6 +5,8 @@
    Formal address without "você", "a + infinitive", sentence case for labels.
    ============================================================ */
 window.TV_LANG_PTPT = {
+    "On the page of a movie or a series: round buttons with their sign, all on one line, or their names in full.": "Na página de um filme ou de uma série: botões redondos com o seu ícone, todos numa linha, ou os nomes por extenso.",
+    "A part of APL TV on this TV is still from before 2.0 and can't update itself: the new movies and series of your playlist no longer arrive. Install APL TV once again the way you first installed it (APL Launcher Setup, Apps2Samsung, or its .ipk on LG). Your playlists and settings stay. After that, it updates itself.": "Uma parte do APL TV neste televisor ainda é anterior à 2.0 e não consegue atualizar-se: os filmes e séries novos da sua playlist já não chegam. Instale o APL TV mais uma vez como da primeira vez (APL Launcher Setup, Apps2Samsung ou o .ipk na LG). As suas playlists e definições mantêm-se. Depois disso, atualiza-se sozinho.",
     "Back, Play and Forward": "Recuar, Reproduzir e Avançar",
     "Three buttons under the timeline of a movie or an episode, and around Pause in Live TV.": "Três botões por baixo da linha do tempo de um filme ou episódio, e ao lado de Pausa na TV em direto.",
     "OK on an Episode": "OK num episódio",

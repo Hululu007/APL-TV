@@ -362,6 +362,9 @@
     function seasonDone(k) { var l = seasons[k] || []; return l.length > 0 && l.every(function (e) { return D.watched(item, e); }); }
 
     /* ---------- drawing ---------- */
+    // (3.8.8) the buttons in signs: their places on the line (from EXTRA on, they are the first to go under More), and the sign of those shown with a padlock
+    var PLACE = { play: 0, dl: 1, restart: 2, versions: 3, trailer: 4, list: 5, seen: 6, rate: 7, opinions: 8, shuffle: 9, showtime: 10, ratings: 11, friend: 12, totv: 13, party: 14 }, EXTRA = 9;
+    var SIGN = { showtime: "ticket", ratings: "starLine" };
     // (2.4.7) the icon of the button just used gives a small bounce (css/tv2.css .is-lively)
     function popped() { var ic = inner.querySelector(".detail__btns .btn.is-focused svg"); if (ic) ic.classList.add("is-pop"); }
     var drawnAt = "";
@@ -369,7 +372,7 @@
     function draw() {
         var it = item, m = withOwn(meta || {}, item), start = it.kind === "series" ? shown() : null, ce = start && start.chosen ? start.ep : null;
         drawnAt = placeOf();
-        var keepZone = zone, keepBtn = btnNav ? btnNav.index : 0, keep = {};
+        var keepZone = zone, keepBtn = btnNav ? btnNav.index : 0, keepKey = btnNav && btnNav.tiles[keepBtn] ? btnNav.tiles[keepBtn]._k : "", keep = {};
         if (epStrip) { keep.eps = epStrip.index; keep.row = epStrip.items; keep.x = epStrip.clipEl.scrollLeft; }
         if (castStrip) keep.cast = castStrip.index;
         extras.forEach(function (x) { keep[x.id] = x.strip.index; });
@@ -424,13 +427,22 @@
             if (er && er.dur) mainEl.appendChild(el("div", "detail__progress", "<div class='bar'><i style='width:" + Math.round(100 * er.pos / er.dur) + "%'></i></div><span>" +
                 esc(T("S{s} E{e}", { s: start.ep.season, e: start.ep.episode }) + " · " + T("{n} min left", { n: Math.max(1, Math.round((er.dur - er.pos) / 60)) })) + "</span>"));
         }
-        var btnsEl = el("div", "detail__btns"), btns = [], acts = [];
-        // (3.8.3) tip: js/tips.js, the feature a small bubble names when you come near this button
-        function add(cls, html, act, tip) { var b = el("div", "btn" + (cls ? " " + cls : ""), html); if (tip) b.setAttribute("data-tip", tip); btnsEl.appendChild(b); btns.push(b); acts.push(act); }
+        var btnsEl = el("div", "detail__btns"), btns = [], acts = [], all = [], signs = TV.pref("titleBtns") !== "words";
+        /* (3.8.3) tip: js/tips.js, the feature a small bubble names when you come near this button
+           (3.8.8, cheeky4monkey on Reddit) ten buttons in words took two lines: Play, then each one's sign in a round button, all
+           on one line (lay, fit). k: its name, n: its place, words: its sign alone would not say it, short: its name under it on a
+           phone, on: ticked. Settings > Display > Appearance > Title Page Buttons: the words as before */
+        function add(cls, html, act, tip, o) {
+            var x = o || {};
+            x.cls = cls; x.html = html; x.act = act; x.tip = tip; x.i = all.length;
+            x.k = x.k || (cls === "btn--primary" ? "play" : cls === "btn--dl" ? "dl" : tip || "b" + x.i);
+            if (x.n === undefined) x.n = PLACE[x.k] === undefined ? 90 : PLACE[x.k];
+            all.push(x);
+        }
         if (it.kind === "movie") {
             if (r && r.pos > D.BEGUN && !r.done) {
                 add("btn--primary", TV.icon("play", 28) + esc(T("Resume")), function () { play(it, r.pos); });
-                add("", TV.icon("restart", 28) + esc(T("Start Over")), function () { play(it, 0); });
+                add("", TV.icon("restart", 28) + esc(T("Start Over")), function () { play(it, 0); }, "", { k: "restart" });
             } else add("btn--primary", TV.icon("play", 28) + esc(T("Play")), function () { play(it, 0); });
         } else {
             var first = start ? start.ep : firstEp();
@@ -438,7 +450,7 @@
                 var resuming = start && !start.next && start.pos > D.BEGUN;
                 var label = resuming ? T("Resume S{s} E{e}", { s: first.season, e: first.episode }) : T("Play S{s} E{e}", { s: first.season, e: first.episode });
                 add("btn--primary", TV.icon("play", 28) + esc(label), function () { playEp(first, resuming ? start.pos : 0); });
-                if (ce && resuming) add("", TV.icon("restart", 28) + esc(T("Start Over")), function () { playEp(first, -1); });
+                if (ce && resuming) add("", TV.icon("restart", 28) + esc(T("Start Over")), function () { playEp(first, -1); }, "", { k: "restart" });
             } else if (infoErr) {
                 mainEl.appendChild(el("div", "detail__err", esc(T("The episodes did not load: your provider's server did not answer."))));
                 add("btn--primary", TV.icon("restart", 28) + esc(T("Try Again")), function () { open(it, { back: true, onClose: onCloseCb, pick: wish }); });
@@ -457,19 +469,19 @@
         // (3.8.5, #250) a series that no address leads to in your addons: their own copy of it is one of its versions
         if (it.kind === "series" && !vUrl) plVers = allCopies(it);
         if (it.kind === "series" && (plVers.length > 1 || vUrl)) {
-            add("", TV.icon("quality", 28) + esc(plVers.length > 1 && !vUrl ? T("Versions ({n})", { n: plVers.length }) : T("Versions")), function () { menuEp = null; seriesVersions(it, plVers, vEp, vUrl); });
+            add("", TV.icon("quality", 28) + esc(plVers.length > 1 && !vUrl ? T("Versions ({n})", { n: plVers.length }) : T("Versions")), function () { menuEp = null; seriesVersions(it, plVers, vEp, vUrl); }, "", { k: "versions", words: 2 });
         } else if (plVers.length + stVers.length + stOthers.length > 1 || (plVers.length && it.kind === "movie" && isAddon(it)) || (it.kind === "movie" && it._sUrl && (it._hidden || []).length)) {
-            add("", TV.icon("quality", 28) + esc(plVers.length + stVers.length + stOthers.length > 1 ? T("Versions ({n})", { n: plVers.length + stVers.length + stOthers.length }) : T("Versions")), function () { versionsMenu(it, plVers, stVers, stOthers); });
+            add("", TV.icon("quality", 28) + esc(plVers.length + stVers.length + stOthers.length > 1 ? T("Versions ({n})", { n: plVers.length + stVers.length + stOthers.length }) : T("Versions")), function () { versionsMenu(it, plVers, stVers, stOthers); }, "", { k: "versions", words: 2 });
         }
         // the most wished for of all on Reddit (r/television): a long series you know by heart, any of its episodes
         if (it.kind === "series" && allEps().length >= MANY_EPS) add("", TV.icon("shuffle", 28) + esc(T("Random Episode")), function () {
             var e = randomEp(null);
             if (e) playEp(e, -1, null, { shuffle: true });
-        });
+        }, "", { k: "shuffle" });
         // (2.3) a phone: what Play starts, on the TV of the account (js/remote.js), at this phone's resume point
         if (TV.remote && TV.remote.canSend({ item: it })) {
             var tvEp = it.kind === "series" ? (start ? start.ep : firstEp()) : null, tvPos = it.kind === "movie" ? (r && r.pos > D.BEGUN && !r.done ? r.pos : 0) : (start && !start.next && start.pos > D.BEGUN ? start.pos : 0);
-            if (it.kind === "movie" || tvEp) add("", TV.icon("toTv", 28) + esc(T("Watch on TV")), function () { TV.remote.watchOnTv({ item: it, ep: tvEp, pos: tvPos }); });
+            if (it.kind === "movie" || tvEp) add("", TV.icon("toTv", 28) + esc(T("Watch on TV")), function () { TV.remote.watchOnTv({ item: it, ep: tvEp, pos: tvPos }); }, "", { k: "totv" });
         }
         // its trailer, from TMDB, played inside the app (#39)
         // a store's package: only a title for all audiences has one (js/meta.js trailerOk), once its age rating is there
@@ -478,7 +490,7 @@
             var sn = it.kind === "series" && start && start.ep ? +start.ep.season : 0;
             if (!(sn > 1) || !m.tmdbId || !TV.meta.seasonTrailer) { trailer(m.trailer); return; }
             TV.meta.seasonTrailer(m.tmdbId, sn).then(function (k) { if (isOpen && item === it) trailer(k || m.trailer); });
-        });
+        }, "", { k: "trailer", words: 1 });
         function trailer(id) {
             TV.video.play({ id: id, title: m.title || it.title || it.name, channel: T("Trailer"), noRefuse: true, hint: T("OK pause · ◀ ▶ 10 s · Back to the title") });
         }
@@ -488,12 +500,12 @@
         if (TV.friends && TV.friends.canInvite()) {
             var fEp = it.kind === "series" ? (start ? start.ep : firstEp()) : null;
             var fPos = it.kind === "movie" ? (r && r.pos > D.BEGUN && !r.done ? r.pos : 0) : (start && !start.next && start.pos > D.BEGUN ? start.pos : 0);
-            if (it.kind === "movie" || fEp) add("", TV.icon("friends", 28) + esc(T("Watch With a Friend")), function () { TV.friends.inviteFor(it, fEp, fPos); });
+            if (it.kind === "movie" || fEp) add("", TV.icon("friends", 28) + esc(T("Watch With a Friend")), function () { TV.friends.inviteFor(it, fEp, fPos); }, "", { k: "friend" });
         }
         // (2.5) js/party.js: in a party, this title (or its next episodes, or its whole saga) goes in the evening's list
         if (TV.party && TV.party.canQueue && TV.party.canQueue() && (it.kind === "movie" || allEps().length)) add("", TV.icon("list", 28) + esc(T("Watch Next")), function () {
             TV.party.pageMenu({ item: it, eps: it.kind === "movie" ? null : allEps(), start: start ? start.ep : null, saga: extraLists.saga ? [it].concat(extraLists.saga.items) : null });
-        });
+        }, "", { k: "party" });
         // (2.0) every episode's rating in a grid, season by season
         // (2.0) the map of episode ratings: Supporter
         if (it.kind === "series" && m.tmdbId && m.seasons) add("", TV.icon(TV.supporter() ? "grid" : "lock", 28) + esc(T("Ratings")), function () {
@@ -506,7 +518,7 @@
             var on = D.toggleMyList(it.id);
             TV.toast(on ? T("Added to My List") : T("Removed from My List"));
             draw(); popped();
-        });
+        }, "", { k: "list", on: inl });
         /* (2.4.6, #168) watched without playing it: it was only in the menu of a held OK. A series: all of it, the season
            on the screen, or one of the others */
         if (it.kind === "movie" || seasonKeys.length) {
@@ -518,14 +530,14 @@
                         var sd = seasonDone(k);
                         return { label: sd ? T("Mark Season {n} as Unwatched", { n: k }) : T("Mark Season {n} as Watched", { n: k }), check: sd, focus: false, run: function () { D.markWatched(it, seasons[k], !sd); draw(); } };
                     }) : []));
-            });
+            }, "", { k: "seen", short: T("Watched"), on: seenAll });
         }
         // (2.0) like it or not: liked ones bring "Because You Liked" on Home, the others stay out of the suggestions
         // (2.4.7, #170) no rating of yours yet, and watched to the end: liked by itself (js/core.js TV.likes.auto)
         var mineLk = TV.likes.of(it.id), lk = mineLk || TV.likes.auto(it);
         add("", TV.icon(lk < 0 ? "thumbDown" : lk > 1 ? "thumbsUp" : "thumbUp", 28) + esc(lk < 0 ? T("I Don't Like It") : lk > 1 ? T("I Love It") : lk > 0 ? T("I Like It") : T("Rate")), function () {
             TV.rate({ title: m.title || it.title || it.name, value: mineLk, auto: !mineLk && lk > 0, onPick: function (v) { TV.likes.set(it.id, v, it.kind); draw(); popped(); } });
-        });
+        }, "", { k: "rate", on: lk > 0 });
         mainEl.appendChild(btnsEl);
         // (2.0) the premium formats this title has, among your playlist's versions and Stremio's
         var fm = {};
@@ -536,10 +548,58 @@
         var people = [];
         if (m.director && m.director.length) people.push("<b>" + esc(it.kind === "series" ? T("Created by") : T("Director")) + "</b>  " + esc(m.director.join(", ")));
         if (m.cast && m.cast.length) people.push("<b>" + esc(T("Cast")) + "</b>  " + esc(m.cast.slice(0, 6).map(function (c) { return typeof c === "string" ? c : c.name; }).join(", ")));
-        if (people.length) mainEl.appendChild(el("div", "detail__people", people.join("<br>")));
+        if (people.length) {
+            var pplEl = el("div", "detail__people", people.join("<br>"));
+            // (3.8.8) under the synopsis: the line of buttons is the last thing before the seasons (a phone: the buttons first, its page is short)
+            if (signs && !TV.PORTRAIT && !TV.PHONE) mainEl.insertBefore(pplEl, descEl.nextSibling); else mainEl.appendChild(pplEl);
+        }
         inner.appendChild(mainEl);
+        fit();
         btnNav = new TV.Nav({ onSelect: function (i) { acts[i](); } });
-        btnNav.setTiles(btns, Math.min(keepBtn, btns.length - 1));
+        btnNav.setTiles(btns, btnAt(keepBtn > 0 ? keepKey : "", keepBtn));      // (on the first one: Play, which can come after the others)
+        function btnAt(k, i) { for (var j = 0; k && j < btns.length; j++) if (btns[j]._k === k) return j; return Math.max(0, Math.min(i, btns.length - 1)); }
+        function put(x, cls, html, act, tip) { var b = el("div", "btn" + (cls ? " " + cls : ""), html); if (tip) b.setAttribute("data-tip", tip); b._k = x.k; btnsEl.appendChild(b); btns.push(b); acts.push(act); }
+        // its sign (a feature of Supporter: its own, with a small padlock) and its name
+        function parts(x) {
+            var t = el("div", "", x.html), s = t.querySelector("svg"), ic = s ? s.getAttribute("data-ic") : "", shut = ic === "lock";
+            return { icon: SIGN[x.k] || ic, name: t.textContent, shut: shut };
+        }
+        /* the line: words: which ones keep them (2: Versions and Trailer, 1: Versions, 0: none), n: how many before More */
+        function lay(words, n) {
+            btnsEl.innerHTML = ""; btns = []; acts = [];
+            if (!signs) { all.forEach(function (x) { put(x, x.cls, x.html, x.act, x.tip); }); return; }
+            btnsEl.className = "detail__btns has-ico";
+            var l = all.slice().sort(function (a, b) { return a.n - b.n || a.i - b.i; }), rest = l.slice(n);
+            l.slice(0, n).forEach(function (x) {
+                if (x.cls || (x.words && x.words > 2 - words)) { put(x, x.cls, x.html, x.act, x.tip); return; }
+                var p = parts(x);
+                put(x, "btn--round btn--ico" + (x.on ? " is-on" : ""), TV.icon(p.icon, 34) + (p.shut ? "<i class='btn__lock'>" + TV.icon("lock", 17) + "</i>" : "") + "<span class='btn__n'>" + esc(TV.TOUCH && x.short || p.name) + "</span>", x.act, x.tip);
+            });
+            if (rest.length) put({ k: "more" }, "btn--round btn--ico", TV.icon("more", 34) + "<span class='btn__n'>" + esc(T("More")) + "</span>", function () {
+                TV.menu(T("More"), rest.map(function (x) {
+                    var p = parts(x);
+                    return { label: p.name, icon: p.icon, sub: p.shut ? "Supporter" : "", run: function () { if (x.tip && TV.tips) TV.tips.used(x.tip); x.act(); } };
+                }));
+            }, rest.map(function (x) { return x.tip || ""; }).filter(Boolean).join(" "));
+        }
+        /* all of them on one line: when they don't fit, the last ones go under More, then the words of Trailer and Versions */
+        function fit() {
+            var n = all.length, words = 2, first, big = all.filter(function (x) { return x.cls; }).length;
+            // a phone held upright: Play as wide as the page, five signs under it
+            if (signs && TV.PORTRAIT && !TV.WIDE) { lay(0, n - big > 5 ? big + 4 : n); return; }
+            lay(words, n);
+            if (!signs) return;
+            var cs = getComputedStyle(mainEl), room = mainEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+            function wide() { var a = btns[0], z = btns[btns.length - 1]; return a && z ? Math.max(a.offsetLeft + a.offsetWidth, z.offsetLeft + z.offsetWidth) - Math.min(a.offsetLeft, z.offsetLeft) : 0; }
+            var by = all.slice().sort(function (a, b) { return a.n - b.n || a.i - b.i; });
+            for (var i = 0; room > 0 && wide() > room && i < 30; i++) {
+                first = n === all.length ? 2 : 1;                          // (More takes the place of one: two go at first)
+                if (words && !(n - first >= big + 1 && by[n - first].n >= EXTRA)) words--;
+                else if (n - first > big) n -= first;
+                else break;
+                lay(words, n);
+            }
+        }
 
         // ---- below: seasons and episodes, the saga, More Like This, the cast ----
         sectionEl = el("div", "detail__section");
@@ -586,7 +646,7 @@
         clipDesc();
         /* (2.4.6) every button there can be (Resume, Start Over, Versions, Trailer, a friend, the list, watched, rate) is
            wider than a TV: on two lines then, the arrows go from one to the other (key) */
-        if (!TV.PORTRAIT && !TV.WIDE) (function fit() {
+        if (!signs && !TV.PORTRAIT && !TV.WIDE) (function () {
             // measured from the first button to the last, against the page (1728): the row itself grows with its buttons
             var last = btns[btns.length - 1], w = last ? last.offsetLeft - btns[0].offsetLeft + last.offsetWidth : 0;
             if (!w) return;

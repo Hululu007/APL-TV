@@ -47,6 +47,7 @@
     var CONT = [["wide", T("Pictures of the Episode")], ["poster", T("Posters")]];       // (2.4.7, Reddit)
     var EDGE = [["soft", T("Discreet")], ["white", T("White")]];                         // (2.4.9, #176)
     var BAR = [["words", T("Words")], ["icons", T("Icons")], ["both", T("Icons and Words")]];
+    var SIGNS = [["icons", T("Icons")], ["words", T("Words")]];                          // (3.8.8) js/detail.js
     var ANIM = [["off", T("Off")], ["aurora", T("Aurora")], ["stars", T("Stars")]];
 
     function find(list, id) { for (var i = 0; i < list.length; i++) if (list[i][0] === id) return list[i]; return list[0]; }
@@ -133,7 +134,7 @@
             "<div class='lookprev__prog'><i></i></div></div>";
     }
     // own: (2.4.9, #172) a kids profile's page: only what is kept on its profile, nothing the others would see change
-    var OWN = { theme: 1, accent: 1, coverMarks: 1, openCards: 1, cardShape: 1, cwCards: 1, cardEdge: 1 };
+    var OWN = { theme: 1, accent: 1, coverMarks: 1, openCards: 1, cardShape: 1, cwCards: 1, cardEdge: 1, titleBtns: 1 };
     function page(push, choose, redraw, own) {
         function row(label, key, list, desc, def) {
             var cur = TV.pref(key) == null ? def : TV.pref(key);
@@ -166,6 +167,7 @@
               } },
             row(T("Card Borders"), "cardEdge", EDGE, T("White: a white line around the card you are on, and a thin one around the others. Dark posters and logos stand out more, also from far away."), "soft"),
             row(T("Continue Watching"), "cwCards", CONT, T("In the Continue Watching row: the picture of the episode or the movie, or its poster."), "wide"),
+            row(T("Title Page Buttons"), "titleBtns", SIGNS, T("On the page of a movie or a series: round buttons with their sign, all on one line, or their names in full."), "icons"),
             row(T("Top Bar"), "topBar", BAR, T("The tabs at the top in words, in icons (the name shows on the tab you are on), or both."), "words"),
             row(T("Animated Background"), "animBg", ANIM, TV.pref("reduceMotion") || TV.SMALL
                 ? T("A slow movement behind the pages, never under a video. Off for now: Reduce Motion or Light Mode is on.")

@@ -331,6 +331,8 @@
         } catch (e) { fin(false); }
         setTimeout(function () { fin(false); }, 1500);
     }
+    // (3.8.8) the TV's free memory in the log beside each start: a TV short of memory closes the app right after one
+    function freeNow() { try { return ", free " + Math.round(global.tizen.systeminfo.getAvailableMemory() / 1048576) + " MB"; } catch (e) { return ""; } }
     function startService() {
         if (starting) return starting;
         /* After a failure, a minute before trying again (10 minutes before: #62, the attempt that failed had left the
@@ -400,12 +402,22 @@
                 }
                 try {
                     var st = new wrtSvc(id).start();
-                    TV.log("helper " + id + ": started through wrt:service (Tizen " + platformMajor() + ")" + (again ? ", second try" : ""));
+                    TV.log("helper " + id + ": started through wrt:service (Tizen " + platformMajor() + ")" + (again ? ", second try" : "") + freeNow());
                     if (st && typeof st.then === "function") {
-                        // (2.4, #125) a promise that never settles: the usual start after 6 s
+                        /* (2.4, #125) a promise that never settles: the usual start after 6 s. (3.8.8, crash report #505, a
+                           Samsung of 2024 on Tizen 10) That second start came while the first one was only slow, and the TV
+                           closed APL TV a second later: a helper that runs by then is waited for, not started twice */
                         var settled = false;
                         st.then(function () { settled = true; ok(); }, function (e) { settled = true; refused(e); });
-                        setTimeout(function () { if (!settled) { TV.log("helper " + id + ": wrt:service did not answer in 6 s, the usual start"); usual(); } }, 6000);
+                        setTimeout(function () {
+                            if (settled) return;
+                            alreadyRunning(id, function (yes) {
+                                if (settled) return;
+                                if (!yes) { TV.log("helper " + id + ": wrt:service did not answer in 6 s, the usual start" + freeNow()); usual(); return; }
+                                TV.log("helper " + id + ": wrt:service did not answer in 6 s, yet it runs: waiting for it" + freeNow());
+                                resolve();          // (startService waits 12 s more for its answer)
+                            });
+                        }, 6000);
                     }
                     else ok();
                 } catch (e) { refused(e); }

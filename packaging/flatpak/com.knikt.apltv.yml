@@ -18,6 +18,8 @@ finish-args:
   - --socket=pulseaudio
   # the GPU (VA-API video decoding) and the gamepads (the Steam Deck's controls through Steam Input)
   - --device=all
+  # what tells Chromium a device is a gamepad (3.8.8, #253: an Xbox controller did nothing in Steam's Game Mode)
+  - --filesystem=/run/udev:ro
   # a backup file goes straight to Downloads (desktop/main.js), recordings to Videos/APL TV Recordings (service.js)
   - --filesystem=xdg-download
   - --filesystem=xdg-videos

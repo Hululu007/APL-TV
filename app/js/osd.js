@@ -957,9 +957,15 @@
         var u = /^stremio:/.test(String(vod.url || "")) ? vod.url : !vod.ep && vod.item._sUrl || "", r = u && TV.stremio.foundFor(u);
         return r && r.playable && r.playable.length > (/^stremio:/.test(String(vod.url || "")) ? 1 : 0) ? { url: u, list: r.playable, from: /^stremio:/.test(String(vod.url || "")) } : null;
     }
+    /* (3.8.8, #227) The same for a live channel or a match of an addon: its other streams */
+    function liveStreams() {
+        var u = mode === "live" && ch && !ch.own && TV.stremio && TV.stremio.liveList ? D.streamUrl(ch) : "", r = u && TV.stremio.isLiveUrl(u) ? TV.stremio.liveList(u) : null;
+        if (r) r.url = u;
+        return r;
+    }
     // the button's name: Versions when the addons' streams are all it holds
-    function qLabel() { return addonStreams() && !(streamQ && streamQ.list.length > 1) ? T("Versions") : T("Quality"); }
-    function hasQuality() { return (mode === "live" && variantsOf(ch).length > 1) || !!(streamQ && streamQ.list.length > 1) || !!addonStreams(); }
+    function qLabel() { return liveStreams() || (addonStreams() && !(streamQ && streamQ.list.length > 1)) ? T("Versions") : T("Quality"); }
+    function hasQuality() { return (mode === "live" && (variantsOf(ch).length > 1 || !!liveStreams())) || !!(streamQ && streamQ.list.length > 1) || !!addonStreams(); }
     function watchQualities() {
         var pc = TV.player.current();
         if (pc !== qFor) { qFor = pc; streamQ = null; qAsked = false; }
@@ -969,7 +975,8 @@
             if (!open || TV.player.current() !== pc) return;
             // (2.5.6) what the bar shows, not what is known now: a movie played straight from Continue Watching has its bar drawn
             // before the addons answered, and its Versions button never came
-            var had = mode === "live" || !vb ? hasQuality() : vb.kinds.indexOf("quality") >= 0;
+            // (3.8.8) a live channel's too: its addon's streams are known once it plays, and its bar was drawn before
+            var had = mode === "live" ? (liveKinds || []).indexOf("quality") >= 0 : !vb ? hasQuality() : vb.kinds.indexOf("quality") >= 0;
             streamQ = q;
             if (q) TV.log("stream qualities: " + q.list.map(function (x) { return x.h ? x.h + "p" : mbps(x.bw); }).join(", ") + (q.native ? " (player)" : ""));
             if (hasQuality() !== had) { if (mode === "live") drawLive(); else { vb = null; drawVod(); } }
@@ -989,6 +996,23 @@
                     errBox.classList.remove("is-on");
                     drawLive(); show();
                     if (!tsAuto(v)) TV.live.playChannel(v, TV.player.FULL); if (onZap) onZap(v);
+                } });
+            });
+        }
+        var ls = liveStreams();
+        if (ls) {
+            var from = "";
+            ls.list.forEach(function (x, i) {
+                if (i === 0 || x.addon !== from) items.push({ head: from = x.addon || "Stremio" });
+                items.push({ label: x.label, sub: x.sub, check: i === ls.on, run: function () {
+                    closePop();
+                    if (i === ls.on || !ch) return;
+                    if (tsh) tsLive(true);
+                    TV.stremio.livePick(ls.url, i);
+                    TV.toast(T("Version changed: {name}", { name: x.label }));
+                    errBox.classList.remove("is-on"); stateBox.classList.add("is-on");
+                    drawLive(); show();
+                    if (!tsAuto(ch)) TV.live.playChannel(ch, TV.player.FULL);
                 } });
             });
         }
@@ -1103,7 +1127,7 @@
         var x = extraOf(k), s = !x && shortOf(k);
         if (s) return s.label;
         if (x) { try { return String(x.label() || ""); } catch (e) { return ""; } }
-        return { subs: T("Subtitles"), audio: T("Audio"), quality: T("Quality"), picture: T("Picture Size"), pip: T("Picture in Picture"), info: T("Stream Info"), more: T("More"), startover: T("Start Over"), progs: progLabel(), ts: tsh && tsh.paused ? T("Play") : T("Pause") }[k] || "";
+        return { subs: T("Subtitles"), audio: T("Audio"), quality: qLabel(), picture: T("Picture Size"), pip: T("Picture in Picture"), info: T("Stream Info"), more: T("More"), startover: T("Start Over"), progs: progLabel(), ts: tsh && tsh.paused ? T("Play") : T("Pause") }[k] || "";
     }
     function iconOf(k) { var x = extraOf(k) || shortOf(k); return x ? (typeof x.icon === "function" ? x.icon() : x.icon) : BTN_ICON[k]; }
     /* Sync to a line: the next words of the subtitles are shown, OK the moment you hear them said, and the delay is
