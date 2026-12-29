@@ -1375,6 +1375,7 @@
             onBack: function () { close(); if (o && o.onCancel) o.onCancel(); }
         });
         function close() { open = false; root.classList.remove("is-open"); TV.popNav(nav); }
+        nav.menuKey = function () { TV.sound.back(); nav.onBack(); };          // (3.8.14) the remote's Menu key again: closed (js/nav.js)
         // (2.4.9, #174) o.side: over the left of a page of Settings, whose list stays in sight while its row moves
         root.classList.toggle("is-side", !!(o && o.side) && !TV.PORTRAIT);
         // (3.8.7) o.right, o.left: along that side of the player, the picture staying in sight (js/playerset.js)

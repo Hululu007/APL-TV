@@ -72,6 +72,12 @@ final class Tiles {
         if (mime.startsWith("video/")) Collections.sort(l, (a, b) -> Boolean.compare(b.softwareOnly, a.softwareOnly));
         return l;
     };
+    /* (3.8.14, #223) a provider that closes each channel after a minute or so: the same address waits behind it in the
+       player's list, once it has played for 20 s (GO_ON). It is asked for as soon as the server closes, while the last seconds
+       received still play. One closed sooner is the page's affair: it takes its time (js/multiview.js failed) */
+    static final long GO_ON = 20000;
+    private final long[] since = new long[N];
+    private volatile boolean[] onward = new boolean[N];          // said by the page: an address that can be asked for again as it is
     private WebView web;
     private boolean away = false;
 
@@ -82,6 +88,13 @@ final class Tiles {
         final WebView w = web;
         if (w == null) return;
         final String js = "window.__aplEvent&&__aplEvent('mverror',{i:" + i + ",why:" + JSONObject.quote(why) + "})";
+        ui.post(() -> w.evaluateJavascript(js, null));
+    }
+
+    private void log(String line) {
+        final WebView w = web;
+        if (w == null) return;
+        final String js = "window.__aplEvent&&__aplEvent('log'," + JSONObject.quote(line) + ")";
         ui.post(() -> w.evaluateJavascript(js, null));
     }
 
@@ -103,6 +116,13 @@ final class Tiles {
             // (3.8.13) a channel its server closed: said at once (the page saw its picture still 13 s later). A movie at its end stays there
             @Override public void onPlaybackStateChanged(int state) {
                 if (state == androidx.media3.common.Player.STATE_ENDED && url[i] != null && exo[i] == p && at[i] < 0) event(i, "the stream ended");
+            }
+            @Override public void onMediaItemTransition(MediaItem m, int why) {
+                if (why != androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || exo[i] != p || at[i] >= 0) return;
+                long now = SystemClock.elapsedRealtime(), ran = now - since[i];
+                since[i] = now;
+                log("multiview tile " + i + ": its server closed it after " + ran / 1000 + " s, the channel goes on");
+                if (p.getCurrentMediaItemIndex() > 0) p.removeMediaItems(0, p.getCurrentMediaItemIndex());
             }
             @Override public void onPlayerError(PlaybackException e) {
                 if (url[i] != null && exo[i] != null && Tls.letIn(act, e, Player.urlOf(e, url[i]))) { exo[i].prepare(); return; }       // (3.8.3, #221)
@@ -149,6 +169,7 @@ final class Tiles {
         else if (l.contains(".mpd")) b.setMimeType(MimeTypes.APPLICATION_MPD);
         p.setVolume(loud[i] ? level : 0f);
         if (at[i] > 0) p.setMediaItem(b.build(), at[i]); else p.setMediaItem(b.build());
+        since[i] = SystemClock.elapsedRealtime();
         p.setPlayWhenReady(!held[i]);
         p.prepare();
         moved[i] = SystemClock.elapsedRealtime(); shown[i] = 0;
@@ -173,6 +194,8 @@ final class Tiles {
                 shown[i] = n;
                 q[i] = now - moved[i];
                 k[i] = plays && c != null && q[i] > 3000;
+                if (at[i] < 0 && onward[i] && now - since[i] > GO_ON && exo[i].getPlaybackState() == androidx.media3.common.Player.STATE_READY && exo[i].getMediaItemCount() == 1
+                    && exo[i].getDuration() == androidx.media3.common.C.TIME_UNSET && exo[i].getCurrentManifest() == null) exo[i].addMediaItem(exo[i].getCurrentMediaItem());
                 if (at[i] < 0) continue;
                 p[i] = Math.max(0, exo[i].getCurrentPosition());
                 d[i] = Math.max(0, exo[i].getDuration());
@@ -216,6 +239,7 @@ final class Tiles {
     void soft(int i, boolean on) { if (i >= 0 && i < N) ui.post(() -> soft[i] = on); }
     void name(int i, String n) { if (i >= 0 && i < N) ui.post(() -> ua[i] = n); }
     private volatile String[] says = new String[N];
+    void goOn(int i, boolean yes) { if (i >= 0 && i < N) { boolean[] o = onward.clone(); o[i] = yes; onward = o; } }
     String says(int i) { String[] z = says; return i < 0 || i >= N || z[i] == null ? "" : z[i]; }
     double still(int i) { long[] q = stillMs; return i < 0 || i >= N ? 0 : q[i] / 1000.0; }
     void volume(int i, boolean on) {

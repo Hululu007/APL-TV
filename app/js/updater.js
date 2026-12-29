@@ -404,7 +404,8 @@
     // (3.8.4, #483) opened again right after an update, the app waits for the one of before to be gone (it closed)
     // (3.8.7, #223) a phone, a foldable or a tablet: Multiview on the whole screen held sideways; every device: a YouTube link goes to SmartTube or YouTube before the browser
     // (3.8.11, #223) every device: a tile of Multiview that freezes is seen (Tiles.java still) and opened again
-    var APP_MIN = "2.5.7", APP_LAST = "3.8.13";
+    // (3.8.14, #223) every device: a channel its server closes is asked for again before its picture runs out; the remote's Menu key; a lighter start
+    var APP_MIN = "2.5.7", APP_LAST = "3.8.14";
     function appBelow(v) { return TV.ANDROID && !TV.IOS && !store() && !!U.installed && U.cmp(U.installed, v) < 0; }
     function newerApp() { return appBelow(APP_LAST); }
     function oldApp() { return appBelow(APP_MIN) || newerApp() && !!TV.crash && TV.crash.froze(); }

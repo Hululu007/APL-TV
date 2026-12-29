@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
         KEYS.put(KeyEvent.KEYCODE_PROG_GREEN, 404);
         KEYS.put(KeyEvent.KEYCODE_PROG_YELLOW, 405);
         KEYS.put(KeyEvent.KEYCODE_PROG_BLUE, 406);
+        KEYS.put(KeyEvent.KEYCODE_MENU, 10135);          // (3.8.14, #223) a Fire TV's or a box's Menu key: js/nav.js
         KEYS.put(KeyEvent.KEYCODE_SEARCH, 170);          // a remote's or keyboard's search key: the quick search
         for (int i = 0; i <= 9; i++) KEYS.put(KeyEvent.KEYCODE_0 + i, 48 + i);
     }
@@ -908,6 +909,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean mvStuck(int i) { return tiles.stuck(i); }
         @JavascriptInterface public void mvSoft(int i, boolean on) { tiles.soft(i, on); }         // said before mvPlay
         @JavascriptInterface public String mvSays(int i) { return tiles.says(i); }          // (3.8.13) what a still tile's player waits for, for the log
+        @JavascriptInterface public void mvGoOn(int i, boolean yes) { tiles.goOn(i, yes); }       // (3.8.14) said before mvPlay
+        @JavascriptInterface public void goOn() { player.goOn(); }                                  // (3.8.14) the channel that plays, the same way
         @JavascriptInterface public void mvUa(int i, String ua) { tiles.name(i, ua); }         // (3.8.13) said before mvPlay
         @JavascriptInterface public void mvVolume(int i, boolean on) { tiles.volume(i, on); }
         @JavascriptInterface public void mvStop(int i) { tiles.stop(i); }

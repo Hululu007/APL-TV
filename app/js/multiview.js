@@ -122,6 +122,7 @@
     function firstFull(not) { for (var i = 0; i < 4; i++) if (slots[i] && i !== not) return i; return -1; }
 
     /* ---------- extra players ---------- */
+    var ENDED = "the stream ended";
     function Extra(i) { this.i = i; this.kind = ""; this.p = null; this.v = null; this.obj = null; this.h = null; }
     // (2.3) o: { start (s), vod } for a movie or an episode (live otherwise)
     Extra.prototype.play = function (url, r, onErr, o) {
@@ -140,12 +141,18 @@
                 this.p.open(url);
                 var ua = TV.vidUaFor(url);
                 if (ua) try { this.p.setStreamingProperty("USER_AGENT", ua); } catch (e) { TV.log("multiview user agent: " + e.message); }          // (3.8.13) as the main player
-                this.p.setListener({ onerror: function (e) { TV.log("multiview extra error " + e); onErr(String(e)); }, onbufferingstart: function () { self.buf = true; }, onbufferingcomplete: function () { self.buf = false; } });
+                // (3.8.14, #223) onstreamcompleted: a channel its server closed. Nobody listened: its picture stood still for 12 s before it was opened again
+                this.p.setListener({ onerror: function (e) { TV.log("multiview extra error " + e); onErr(String(e)); }, onbufferingstart: function () { self.buf = true; }, onbufferingcomplete: function () { self.buf = false; },
+                    onstreamcompleted: function () { if (!o.vod && self.p) onErr(ENDED); } });
                 var at = TV.margins ? TV.margins.rect(r, TV.player.FULL) : r;        // (2.3) inside the margins (js/margins.js)
                 this.p.setDisplayRect(at[0], at[1], at[2], at[3]);
+                /* (3.8.14, #223) Samsung's own example for two videos at once (AVPlay API, "2 Video Simulatenous Play"): from Tizen 7 on, the
+                   second one takes the TV's SUB video resource, and its sound is off before it is prepared. Both asked for the MAIN one */
+                if (o.sub) try { this.p.setStreamingProperty("IN_APP_MULTIVIEW", "VIDEO_VIEW_RESOURCE_SUB"); this.sub = true; } catch (e) { TV.log("multiview second video: " + (e.name || e.message)); }
+                if (this.sub && this.p.disableAudioStream) try { this.p.disableAudioStream(); } catch (e) { TV.log("multiview second video's sound: " + (e.name || e.message)); }
                 this.p.prepareAsync(function () { try { if (o.start > 0) self.p.seekTo(Math.floor(o.start * 1000), function () {}, function () {}); self.p.play(); } catch (e) { onErr(e.message); } }, function (e) { TV.log("multiview extra prepare " + (e && e.name)); onErr(String(e && e.name || e)); });
                 this.kind = "store";
-                TV.log("multiview: tile " + this.i + " with AVPlayStore");
+                TV.log("multiview: tile " + this.i + " with AVPlayStore" + (this.sub ? ", the TV's second video" : ""));
                 return;
             } catch (e) { TV.log("avplaystore unavailable: " + e.message); this.stop(); }
         }
@@ -160,6 +167,7 @@
             try { if (B.mvTop) B.mvTop(this.i, !!o.top); } catch (e) {}            // (3.6) before it is made: over the main video
             this.soft = !!(o.soft && B.mvSoft);
             try { if (B.mvSoft) B.mvSoft(this.i, this.soft); } catch (e) {}       // (3.8.11) Android's own decoder first (watch, below)
+            try { if (B.mvGoOn) B.mvGoOn(this.i, !!o.goOn); } catch (e) {}       // (3.8.14) closed by its server: asked for again behind its last seconds
             try { if (B.mvUa) B.mvUa(this.i, TV.vidUaFor(url)); } catch (e) {}    // (3.8.13) the name this server wants, as for the main video
             try { if (o.vod && B.mvPlayAt) B.mvPlayAt(this.i, String(url), r[0], r[1], r[2], r[3], o.start || 0); else B.mvPlay(this.i, String(url), r[0], r[1], r[2], r[3]); } catch (e) { onErr(e.message); }
             TV.log("multiview: tile " + this.i + " with ExoPlayer" + (this.soft ? ", Android's own decoder" : ""));
@@ -263,7 +271,7 @@
         if (this.kind === "native") { try { B.mvStop(this.i); } catch (e) {} }
         if (this.h) { TV.player.detach(this.h); this.h = null; }
         if (this.v) { try { this.v.pause(); this.v.removeAttribute("src"); while (this.v.firstChild) this.v.removeChild(this.v.firstChild); this.v.load(); } catch (e) {} if (this.v.parentNode) this.v.parentNode.removeChild(this.v); this.v = null; }
-        this.obj = null; this.kind = ""; this.onErr = null; this.again = null; this.held = false;
+        this.obj = null; this.kind = ""; this.sub = false; this.onErr = null; this.again = null; this.held = false;
     };
 
     /* ---------- tiles ---------- */
@@ -336,13 +344,29 @@
         TV.save("mvSoft", { n: n, at: Date.now() });
         TV.log("multiview: this device's own decoder shows " + n + " more beside the main one, Android's for the next");
     }
+    /* (3.8.14) Samsung, Tizen 7 and later: one tile at a time is the TV's second video (SUB). One that never showed anything that way is
+       opened as before, and when it plays so, this TV's tiles start like that for two weeks */
+    var TIZEN7 = +((/Tizen (\d+(\.\d+)?)/.exec(String(navigator.userAgent)) || [])[1] || 0) >= 7;
+    function asSub(i, s) {
+        if (!TIZEN7 || s.plain) return false;
+        var k = TV.load("mvSub", null);
+        if (k && Date.now() - k.at < 14 * 86400000) return false;
+        for (var j = 0; j < 4; j++) if (j !== i && players[j] && players[j].sub) return false;
+        return true;
+    }
     function noRoom(why) { return /ERROR_CODE_DECOD|PLAYER_ERROR_(NOT_SUPPORTED|INVALID|RESOURCE)|InvalidState|InvalidAccess|NotSupportedError|^video 3\b|codec/i.test(why) || why.indexOf(STUCK) === 0; }
     function failed(i, s, why) {
         if (!open || slots[i] !== s || s.err || s.wait) return;
         var x = players[i], n = s.tries || 0, room = TV.WEBOS || noRoom(why), none = false;
+        // (3.8.14) Samsung: never a picture as its second video: the other way next, and back again
+        var other = !!(x && x.sub && !x.ran);
+        if (TIZEN7 && x && x.kind === "store" && !x.ran) { s.plain = other; if (other) s.noSub = room || /never started/.test(why); }
+        /* closed by its server after it had played well: opened again at once (it waited 2 s), and its tries start again */
+        var soon = why.indexOf(ENDED) === 0 && !!x && x.ran && Date.now() - x.born > 20000;
+        if (soon) n = s.tries = 0;
         if (x && x.ran) s.ran = true;
         if (why.indexOf(STUCK) === 0) { if (x.soft) none = true; else s.soft = s.ran = true; }          // Android's decoder neither: no use
-        var most = WAITS.length - (s.ran ? 0 : 1), over = TV.WEBOS || (room && !s.soft && !(x && x.ran)) || none || n >= most;
+        var most = WAITS.length - (s.ran ? 0 : 1), over = TV.WEBOS || (room && !s.soft && !other && !(x && x.ran)) || none || n >= most;
         /* (3.8.13, Reddit: two channels, three allowed) refused: a provider counts for half a minute a connection that has just closed
            (the channels zapped before, the main video opened again). It says so, and asks once more a little later */
         var late = over && !room && !s.ran && n === most && /HTTP [45]\d\d|BAD_HTTP_STATUS/.test(why);
@@ -351,7 +375,7 @@
         if (x) x.stop();
         s.busy = s.wait = !over;
         if (over) s.err = room ? "room" : "stopped";
-        TV.log("multiview tile " + i + ": " + why + (over ? (n ? ", given up after " + n + " tries" : "") + (late ? ", once more in " + WAITS[2] / 1000 + " s" : "") : ", opened again in " + WAITS[n] / 1000 + " s (" + (n + 1) + " of " + most + ")"));
+        TV.log("multiview tile " + i + ": " + why + (over ? (n ? ", given up after " + n + " tries" : "") + (late ? ", once more in " + WAITS[2] / 1000 + " s" : "") : ", opened again in " + (soon ? 0.3 : WAITS[n] / 1000) + " s" + (other ? ", not as the TV's second video" : "") + " (" + (n + 1) + " of " + most + ")"));
         draw();
         if (over && !late) return;
         s.tries = n + 1;
@@ -361,7 +385,7 @@
             if (late) s.busy = true;
             start(at, true); applySound();
             if (late) draw();
-        }, WAITS[n]);
+        }, soon ? 300 : WAITS[n]);
     }
     // (3.8.13) what an Android player whose picture stands still waits for (nothing with an older package)
     function saysOf(i, x) { try { var t = x.kind === "native" && B.mvSays ? B.mvSays(i) : ""; return t ? " (" + t + ")" : ""; } catch (e) { return ""; } }
@@ -383,8 +407,9 @@
                 if (s.tries && now - x.born > (still < 0 ? 60000 : 30000) && (still < 0 || (x.ran && still < 3000))) s.tries = 0;       // good for half a minute
                 var stuck = still > 6000 && x.kind === "native" && !!B.mvStuck && B.mvStuck(i);
                 if (x.soft && s.soft && x.ran && still < 1500 && now - x.born > 10000) { s.soft = false; softWorks(i); }
+                if (s.noSub && x.kind === "store" && !x.sub && x.ran && still < 1500 && now - x.born > 10000) { s.noSub = false; TV.save("mvSub", { at: now }); TV.log("multiview: this TV shows its other videos without its second video's place"); }
                 if (stuck) failed(i, s, STUCK + " (still for " + Math.round(still / 1000) + " s, the sound goes on)");
-                else if (ended) failed(i, s, "the stream ended");
+                else if (ended) failed(i, s, ENDED);
                 else if (still > (x.ran ? s.vod ? 30000 : 12000 : s.vod ? 45000 : 25000)) failed(i, s, "no picture for " + Math.round(still / 1000) + " s" + (x.ran ? "" : ", never started") + saysOf(i, x));
             }
             if (drawn) draw();
@@ -421,7 +446,7 @@
         } else {
             var x = players[i] = players[i] || new Extra(i), url = D.streamUrl(s.ch);
             var mine = function () { return open && slots[i] === s && s.run === run && i !== main && players[i] === x; };
-            var go = function (u) { x.play(u, rects()[i] || r, function (e) { if (s.run === run) failed(i, s, String(e)); }, { top: layout === OVER, soft: s.soft || softFirst(i) }); };
+            var go = function (u) { x.play(u, rects()[i] || r, function (e) { if (s.run === run) failed(i, s, String(e)); }, { top: layout === OVER, soft: s.soft || softFirst(i), goOn: u === url && !s.ch.own, sub: asSub(i, s) }); };
             var send = function (u) {
                 var other = (TV.player.address ? TV.player.address(u) : null) || named(u);
                 if (!other) { go(u); return; }
@@ -449,7 +474,7 @@
                 players[i] = players[i] || new Extra(i);
                 var x = players[i], other = named(real), go = function (u) {
                     if (slots[i] !== s || s.run !== run || !open || i === main || players[i] !== x) return;
-                    x.play(u, rects()[i] || r, function (e) { if (s.run === run) failed(i, s, String(e)); }, { vod: true, start: at, top: layout === OVER, soft: s.soft || softFirst(i) });
+                    x.play(u, rects()[i] || r, function (e) { if (s.run === run) failed(i, s, String(e)); }, { vod: true, start: at, top: layout === OVER, soft: s.soft || softFirst(i), sub: asSub(i, s) });
                     s.on = true;
                     applySound();
                 };

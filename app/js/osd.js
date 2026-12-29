@@ -398,7 +398,10 @@
         osBack = vod;
         var my = vod, mem = osMem();
         // (3.1) js/folders.js: the file's own tracks gave none: the ones beside it, by your settings
-        if (!mem.one && !subsOn && TV.folders && subMem() !== "off") TV.folders.autoSub(my, subWants(), heardLang(), function (o) { if (vod === my && !ext && !subsOn) useOS(o, true); });
+        // (3.8.14, #259) js/media.js: a media server's too, once it has said which ones it has
+        var side = function () { if (vod === my && !ext && !mem.one && !subsOn && TV.folders && subMem() !== "off") TV.folders.autoSub(my, subWants(), heardLang(), function (o) { if (vod === my && !ext && !subsOn) useOS(o, true); }); };
+        var srv = TV.media && TV.media.besideLoad(my);
+        if (srv) srv.then(function () { side(); refreshPop(); }); else side();
         if (mem.one) {
             TV.log("opensubtitles: the ones chosen for this video come back (" + (mem.one.l || "?") + ")");
             if (mem.one.d && !delayMs) { delayMs = mem.one.d; TV.player.subtitleDelay(delayMs); }
@@ -3669,7 +3672,9 @@
             TV.player.toggle(); drawVod(); show(TV.player.state() === "PAUSED" ? 0 : 3000);
         },
         canHold: function () { return !simple() && !root.classList.contains("has-list") && !scrub && !pop && (zone === "track" || zone === "live"); },
-        longOk: function () { if (mode === "live") liveMenu(); else vodMenu(); }
+        longOk: function () { if (mode === "live") liveMenu(); else vodMenu(); },
+        // (3.8.14, #223) the remote's Menu key: Settings beside the picture. Not in the Simple TV profile, nor over the list of channels
+        menuKey: function () { if (simple() || prog || pop || scrub || root.classList.contains("has-list")) return; TV.sound.select(); setMenu(); }
     };
 
     /* For the voice assistant (voice.js): each returns false when it does not apply, so the screen does its own thing */
@@ -3813,7 +3818,7 @@
     TV.subtitles = { range: rangeBytes, options: SUB, apply: applySubStyle, sample: sampleSub, hash: osSum, speed: speedFactor, parse: parseSubs };
     // (2.1, #92) Swedish, Danish, Norwegian, Finnish, Greek, Romanian, Hungarian, Czech, Hebrew and Ukrainian too; then Icelandic,
     // Estonian, Latvian, Lithuanian, Bulgarian, Slovak, Slovenian and Albanian (Settings > Playback: sound and subtitles)
-    TV.langs = { name: function (c) { return LANG_NAMES[c] || c; }, list: ["fr", "en", "es", "de", "it", "pt", "ar", "tr", "nl", "ru", "ja", "ko", "zh", "hi", "pl", "hr", "bs", "sr",
+    TV.langs = { norm: norm, name: function (c) { return LANG_NAMES[c] || c; }, list: ["fr", "en", "es", "de", "it", "pt", "ar", "tr", "nl", "ru", "ja", "ko", "zh", "hi", "pl", "hr", "bs", "sr",
                                                                          "sv", "da", "no", "fi", "is", "el", "ro", "hu", "cs", "sk", "sl", "bg", "sq", "et", "lv", "lt", "he", "uk"] };
     // (2.0.1) development: why the page isn't hidden over the video (js/dev.local.js builds)
     if (TV.DEV) TV.osd.stillWhy = function () {

@@ -69,6 +69,15 @@ final class NowPlaying {
         UiModeManager um = (UiModeManager) act.getSystemService(Context.UI_MODE_SERVICE);
         tv = um != null && um.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION
             || !act.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN);
+        later.postDelayed(this::ready, 6000);
+    }
+    /* (3.8.14, report 531) made with the first video, or once the app has been open for a few seconds: it was a quarter of what
+       the main thread does before the first screen, and a small box took more than 5 s there ("not responding") */
+    private final android.os.Handler later = new android.os.Handler(Looper.getMainLooper());
+    private boolean asked = false;
+    private void ready() {
+        if (asked) return;
+        asked = true;
         try {
             face = new Face(Looper.getMainLooper());
             Intent open = new Intent(act, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -83,6 +92,7 @@ final class NowPlaying {
         try {
             JSONObject o = new JSONObject(json);
             on = o.optBoolean("on", false);
+            if (on) ready();
             if (on) {
                 String nid = o.optString("id", "");
                 title = o.optString("title", ""); sub = o.optString("sub", "");
@@ -103,6 +113,7 @@ final class NowPlaying {
     void visible(boolean v) { if (visible == v) return; visible = v; refresh(); }
     void release() {
         try { if (notes != null) { notes.setPlayer(null); notes = null; } } catch (Throwable ignored) {}
+        asked = true; later.removeCallbacksAndMessages(null);
         try { if (session != null) { session.release(); session = null; } } catch (Throwable ignored) {}
     }
 

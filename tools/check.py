@@ -103,6 +103,9 @@ _spec = importlib.util.spec_from_file_location("make_build", os.path.join(ROOT, 
 _mb = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_mb)
 try:
     _cur = _json.load(open(os.path.join(APP, "version.json"), encoding="utf-8"))
+    # (3.8.14) people read these notes when an update is ready: 3.8.13 went out with the path of the release notes' file there
+    if re.search(r"[A-Za-z]:[\\/]|\.md\b|[\\#*]|^\s*$", _cur.get("notes", "")) or len(_cur.get("notes", "")) > 600:
+        errors.append("app/version.json's notes are not plain sentences: run python tools/make-build.py --notes \"...\"")
     _v, _manifest, _build_js = _mb.build(_cur.get("notes", ""))
     if any(x.endswith(".min.js") for x in _cur.get("scripts", [])):       # the public branch after a release: the light list
         _langs = [x for x in _mb.SCRIPTS if x.startswith("js/lang-")]

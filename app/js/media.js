@@ -752,7 +752,7 @@
                 (ms.MediaStreams || x.MediaStreams || []).forEach(function (s) {
                     if (s.Type !== "Subtitle") return;
                     if (!s.IsTextSubtitleStream && !TEXT.test(s.Codec || "")) { out.pics++; return; }
-                    out.subs.push({ id: s.Index, lang: s.Language || "", name: s.Title || s.DisplayTitle || "", forced: !!s.IsForced,
+                    out.subs.push({ id: s.Index, lang: s.Language || "", name: s.Title || s.DisplayTitle || "", forced: !!s.IsForced, side: !!s.IsExternal, sdh: !!s.IsHearingImpaired, title: s.Title || "", ext: "srt",
                                     url: src.base + "/Videos/" + encodeURIComponent(id) + "/" + encodeURIComponent(ms.Id || id) + "/Subtitles/" + s.Index + "/Stream.srt?" + key });
                 });
                 return out;
@@ -761,15 +761,35 @@
         var rk = v.ep ? v.ep.id : v.item && v.item.sid;
         if (!rk) return Promise.resolve(null);
         return getJSON(src.base + "/library/metadata/" + encodeURIComponent(rk) + "?" + plexQ(src.token), JSONH, 8000).then(function (j) {
-            var x = j && j.MediaContainer && (j.MediaContainer.Metadata || [])[0], md = x && (x.Media || [])[0], pt = md && (md.Part || [])[0];
+            var x = j && j.MediaContainer && (j.MediaContainer.Metadata || [])[0], md = x && (x.Media || [])[0], pt = md && (md.Part || [])[0], plays = decodeURIComponent(m[3]);
+            // a film kept in several versions: the one that plays
+            ((x && x.Media) || []).forEach(function (d) { (d.Part || []).forEach(function (p) { if (p.key && p.key === plays) pt = p; }); });
             ((pt && pt.Stream) || []).forEach(function (s) {
                 if (+s.streamType !== 3) return;
                 if (!TEXT.test(s.codec || "")) { out.pics++; return; }
-                if (s.key) out.subs.push({ id: s.id, lang: s.languageCode || "", name: s.title || s.displayTitle || "", forced: !!s.forced, url: src.base + s.key + "?" + plexQ(src.token) });
+                if (s.key) out.subs.push({ id: s.id, lang: s.languageCode || "", name: s.title || s.displayTitle || "", forced: !!s.forced, side: true, sdh: !!s.hearingImpaired, title: s.title || "", ext: String(s.codec).toLowerCase(),
+                                           url: src.base + s.key + "?" + plexQ(src.token) });
             });
             return out;
         });
     }
+    /* (3.8.14, #259) the ones in files of their own beside the video: the player reads the video only and never sees them. Asked
+       once for a title, when it starts; then in the Subtitles menu, and on by themselves by your settings (js/folders.js) */
+    var beside = {};
+    function besideLoad(v) {
+        var u = String((v && v.url) || "");
+        if (!/^media:[^:]+:(?:jf|plex):/.test(u)) return null;
+        if (!beside[u]) beside[u] = textSubs(v).then(function (r) {
+            var l = ((r && r.subs) || []).filter(function (s) { return s.side; }).slice(0, 40).map(function (s) {
+                return { id: "srv:" + s.id, url: s.url, ext: s.ext, lang: TV.langs.norm(s.lang), forced: s.forced, name: s.name, note: [s.forced ? T("Forced") : s.sdh ? "SDH" : "", s.title].filter(Boolean).join(" · ") };
+            });
+            if (l.length) TV.log("subtitles beside the video on the server: " + l.map(function (s) { return s.lang || "?"; }).join(", "));
+            beside[u].list = l;
+            return l;
+        }).catch(function (e) { TV.log("subtitles beside the video: " + (e && e.message)); delete beside[u]; return []; });
+        return beside[u];
+    }
+    function besideOf(v) { var b = beside[String((v && v.url) || "")]; return (b && b.list) || []; }
 
     /* ---------- (2.5) pictures while you move in a title (js/scrubthumbs.js) ----------
        Your own server makes small pictures of the film for its players' bar; APL TV asks for the one of the moment you move to.
@@ -890,7 +910,7 @@
             return x && x.Id ? src.base + "/Audio/" + encodeURIComponent(x.Id) + "/stream?" + qs({ "static": "true", api_key: src.token }) : "";
         });
     }
-    TV.media = { strmFailed: strmFailed, themeOf: themeOf, quickConnect: quickConnect, load: load, seriesInfo: seriesInfo, resolve: resolve, info: info, normServer: normServer, report: report, fresh: fresh, played: played, markers: markers, textSubs: textSubs, scrub: scrub,
+    TV.media = { besideLoad: besideLoad, besideOf: besideOf, strmFailed: strmFailed, themeOf: themeOf, quickConnect: quickConnect, load: load, seriesInfo: seriesInfo, resolve: resolve, info: info, normServer: normServer, report: report, fresh: fresh, played: played, markers: markers, textSubs: textSubs, scrub: scrub,
                  plex: { pin: plexPin, check: plexCheck, servers: plexServers },
                  // (2.5) what js/downloads.js needs of the above (phones and computers only; a TV never calls it)
                  x: { src0: src0, getJSON: getJSON, jfGet: jfGet, jfAuth: jfAuth, jfRelogin: jfRelogin, plexGet: plexGet, plexQ: plexQ, plexBase: plexBase, qs: qs, deviceId: deviceId } };

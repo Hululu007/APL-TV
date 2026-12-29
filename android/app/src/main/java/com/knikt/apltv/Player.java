@@ -329,6 +329,12 @@ final class Player {
                 } else if (s == androidx.media3.common.Player.STATE_ENDED) event("ended", null);
             }
             @Override public void onTimelineChanged(androidx.media3.common.Timeline t, int reason) { place(t); }
+            @Override public void onMediaItemTransition(MediaItem m, int reason) {
+                if (!onward || reason != androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return;
+                log("its server closed the channel" + (since == 0 ? "" : " after " + (android.os.SystemClock.elapsedRealtime() - since) / 1000 + " s") + ", it goes on");
+                since = android.os.SystemClock.elapsedRealtime(); durationMs = 0;
+                if (exo.getCurrentMediaItemIndex() > 0) exo.removeMediaItems(0, exo.getCurrentMediaItemIndex());
+            }
             @Override public void onPlayerError(PlaybackException e) {
                 // paused until the window passed it: from the oldest that is left
                 if (rolling && e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { exo.seekTo(0); exo.prepare(); return; }
@@ -434,11 +440,26 @@ final class Player {
                          && android.os.SystemClock.elapsedRealtime() - openAt > 7000 && exo.getTotalBufferedDuration() < 300) tsAgain("no picture 7 s after the start");
                 if (System.currentTimeMillis() - statsWanted < 4000) readStats();
                 mp2Tick();
+                behind();
             }
             ui.postDelayed(this, 500);
         }
     };
     private int pendingSeek = 0;
+
+    /* (3.8.14, #223) a provider that closes a channel after a minute or so: the same address waits behind it in the player's
+       list, asked for as soon as the server closes, while the last seconds received still play (Tiles.java does the same). The
+       page says when: a channel in one piece, whose address can be asked for again as it is, that played for 20 s */
+    private boolean onward = false;
+    private long since = 0;
+    void goOn() { ui.post(() -> { onward = true; since = 0; }); }
+    private void behind() {
+        if (!onward || hlsNow || rolling || !prepared || android.os.SystemClock.elapsedRealtime() - since < Tiles.GO_ON || exo.getPlaybackState() != androidx.media3.common.Player.STATE_READY
+            || exo.getMediaItemCount() != 1 || exo.getDuration() != C.TIME_UNSET || exo.getCurrentManifest() != null) return;
+        MediaItem m = exo.getCurrentMediaItem();
+        if (m == null) return;
+        if (auNow) exo.addMediaSource(new androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(http, exAu).createMediaSource(m)); else exo.addMediaItem(m);
+    }
 
     private void event(String name, String arg) {
         if (web == null) return;
@@ -456,7 +477,7 @@ final class Player {
         tracksJson = "[]"; currentJson = "[]";
         ui.post(() -> {
             ensure();
-            url = u; prepared = false; wantPlay = false; waiting = false; gone = false; listQuery = null; fromStart = false; airFrom = 0; airTo = 0; durationMs = 0; positionMs = 0; lastSummary = "";
+            url = u; prepared = false; wantPlay = false; waiting = false; gone = false; listQuery = null; fromStart = false; airFrom = 0; airTo = 0; durationMs = 0; positionMs = 0; lastSummary = ""; onward = false;
             lastRendered = -1; lastFrameAt = 0; stallSaid = false;
             videoOverride = -1; video.clear(); videoJson = "{}"; statsJson = "{}";
             // (2.4.2) the tracks of the video before are not this one's: the page asked them at once and logged them as this one's

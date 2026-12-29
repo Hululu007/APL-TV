@@ -1020,6 +1020,12 @@
                 reconnect("no picture for " + Math.round((Date.now() - tickAt) / 1000) + " s");
             }
             if (goodSince && Date.now() - goodSince > 60000) attempts = 0;
+            /* (3.8.14, #223) Android: a channel some providers close every minute or so. It is asked for again by the player itself
+               as soon as it is closed, behind the seconds still to play (Player.java goOn). Not one whose link serves once (a portal's) */
+            if (TV.ANDROID && cur.opts.live && !cur.opts._via && !cur.opts._hop && !cur._goOn && plays > 20000 && /^https?:\/\/(?!127\.|localhost)/i.test(cur.url)) {
+                cur._goOn = true;
+                try { if (global.APLAndroid.goOn) global.APLAndroid.goOn(); } catch (e) {}
+            }
         }, 2000);
     }
     /* 4K: Samsung's player wants to be told before it prepares a UHD stream */

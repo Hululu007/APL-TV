@@ -430,19 +430,25 @@
     var made = [];
     function textUrl(s, sub) {
         return new Promise(function (ok, ko) {
-            var x = new XMLHttpRequest();
-            x.open("GET", base() + s.folder + "/v/" + sub.f, true);
-            x.responseType = "arraybuffer"; x.timeout = 20000;
-            x.onload = function () {
-                if (x.status !== 200 || !x.response || x.response.byteLength > 6e6) { ko(new Error("no subtitles")); return; }
-                var t = decode(x.response, sub.lang), u;
+            var x = new XMLHttpRequest(), text1 = function (t) {
                 if (/^as?s[as]$/.test(sub.ext)) t = plainAss(t);
-                u = URL.createObjectURL(new Blob([t], { type: "text/plain;charset=utf-8" }));
+                var u = URL.createObjectURL(new Blob([t], { type: "text/plain;charset=utf-8" }));
                 made.push(u);
                 while (made.length > 12) URL.revokeObjectURL(made.shift());
                 ok(u);
             };
-            x.onerror = x.ontimeout = function () { ko(new Error("no subtitles")); };
+            x.open("GET", sub.url || base() + s.folder + "/v/" + sub.f, true);
+            x.responseType = "arraybuffer"; x.timeout = 20000;
+            x.onload = function () {
+                if (x.status !== 200 || !x.response || x.response.byteLength > 6e6) { ko(new Error("no subtitles")); return; }
+                text1(decode(x.response, sub.lang));
+            };
+            // a server this page may not read itself: by the helper, as js/media.js asks it for the rest
+            x.onerror = function () {
+                if (sub.url && TV.helper && TV.helper.sget) TV.helper.sget(sub.url, {}, 20000).then(function (t) { text1(String(t).replace(/^\uFEFF/, "")); }, ko);
+                else ko(new Error("no subtitles"));
+            };
+            x.ontimeout = function () { ko(new Error("no subtitles")); };
             x.send();
         });
     }
@@ -450,12 +456,14 @@
     function labelOf(sub) { return (sub.lang && TV.langs && TV.langs.name ? TV.langs.name(sub.lang) : "") || sub.name || T("Subtitles"); }
     function give(v, sub, use) {
         var s = sourceOf(v);
-        if (!s) return;
+        if (!s && !sub.url) return;
         textUrl(s, sub).then(function (u) { use({ id: sub.id, url: u, name: labelOf(sub), lang: sub.lang, exact: true, near: true, from: T("Next to the video") }); }, function () { TV.toast(T("These subtitles could not be read.")); });
     }
+    // a folder's own, or a media server's (3.8.14, #259: js/media.js besideLoad)
+    function listOf(v) { return v && (beside[v.url] || TV.media.besideOf(v)) || []; }
     // the Subtitles menu's lines (js/osd.js); keep(language) remembers the choice for this title
     function subItems(v, use, keep) {
-        return (v && beside[v.url] || []).map(function (sub) {
+        return listOf(v).map(function (sub) {
             return { id: sub.id, label: labelOf(sub), sub: [sub.note, T("Next to the video")].filter(Boolean).join(" · "), run: function () { give(v, sub, function (o) { use(o); keep(sub.lang || "file"); }); } };
         });
     }
@@ -463,7 +471,7 @@
        language in its name ("Film.srt") is what you want there, unless subtitles are off.
        wants: [this title's last choice, first language, second]; heard: the language spoken */
     function autoSub(v, wants, heard, use) {
-        var l = v && beside[v.url] || [], hit = null;
+        var l = listOf(v), hit = null;
         wants.forEach(function (w) {
             if (hit || !w || w === "off") return;
             if (w === "auto") { if (heard && heard === TV.lang) return; w = TV.lang; }

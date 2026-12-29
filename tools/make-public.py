@@ -94,6 +94,8 @@ def main():
     o = ap.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+", o.version):
         sys.exit("the version is three numbers, like 2.0.0")
+    if re.search(r"[A-Za-z]:[\\/]|\.md\b", o.notes) or len(o.notes) < 20:
+        sys.exit("--notes is the sentence people read when the update is ready, not the path of a file")
     message = open(o.message_file, encoding="utf-8").read().strip()
     if not message.startswith("APL TV %s" % o.version):
         sys.exit("the message starts with \"APL TV %s\"" % o.version)

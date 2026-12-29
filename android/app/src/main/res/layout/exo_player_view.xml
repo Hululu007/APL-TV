@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- (3.8.14, report 531) takes the place of media3's own layout of the same name, for the main video and Multiview's tiles. That one
+     also makes a whole control bar (its buttons, menus and pictures read one by one on the main thread), a loading wheel, a
+     message and subtitles, none of them ever shown here: the page draws all of that. On a small box whose disk is slow, the start
+     waited for them and Android said that APL TV was not responding. Kept: the video's frame, its black cover, a song's cover -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+    <androidx.media3.ui.AspectRatioFrameLayout android:id="@id/exo_content_frame"
+        android:layout_width="match_parent" android:layout_height="match_parent" android:layout_gravity="center">
+        <View android:id="@id/exo_shutter"
+            android:layout_width="match_parent" android:layout_height="match_parent" android:background="@android:color/black" />
+        <ImageView android:id="@id/exo_artwork"
+            android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+    </androidx.media3.ui.AspectRatioFrameLayout>
+</merge>
