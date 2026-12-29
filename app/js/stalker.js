@@ -337,26 +337,60 @@
     /* done(): one page more, for the share loaded so far (Settings shows it, #36) */
     /* (2.1, #84) A big portal refused some pages deep in its lists (57 of them on an LG, 800 titles missing until the next
        full refresh): those are asked again at the end, one at a time, 1.2 s apart; ten refused in a row and it stops */
+    /* (3.8.12, crash report 520) A portal that is down (HTTP 502 to everything) was asked every page left all the same, twice
+       each: thousands of requests for nothing, their titles lost, and the categories marked as read to their end, so never
+       asked again. DOWN pages failed in a row now: nothing more is asked, one page is tried after 30 s, then 1, 2 and 5
+       minutes; it answers: the reading goes on, and the pages that failed come at the end. It doesn't: the reading stops
+       there ({ cut: true }) and the next refresh goes on from that place (tailPages). */
+    var DOWN = 12, DOWN_WAIT = [30000, 60000, 120000, 300000];
     function restPages(src, rest, add, full, done) {
-        var missed = [];
-        return eachLimit(rest, JOBS, function (r) {
+        var missed = [], refused = 0, failed = 0, last = "", inRow = 0, asked = 0, count = rest.length, hold = null, cut = false, lost = 0;
+        function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+        function got(r, j) { inRow = 0; add((j && j.data) || [], r.ct); }
+        function keep(r) { if (missed.length < 500) missed.push(r); else lost++; }
+        function down(n) {
+            return wait(DOWN_WAIT[n]).then(function () {
+                var k = n % missed.length, r = missed[k];                 // another page each time: one may never come
+                return page(src, r.params, r.p).then(function (j) {
+                    missed.splice(k, 1); got(r, j); hold = null;
+                    TV.log("stalker: the portal answers again, the reading goes on");
+                }, function (e) {
+                    last = e && e.message;
+                    if (n + 1 < DOWN_WAIT.length) return down(n + 1);
+                    cut = true; hold = null;
+                    TV.log("stalker: the portal is still down (" + last + "): " + (count - asked + missed.length + lost) + " pages left for the next refresh");
+                    rest.length = 0;                                      // nothing left to ask (eachLimit)
+                });
+            });
+        }
+        function one(r) {
+            if (hold) return hold.then(function () { return one(r); });
+            if (cut) return;
+            asked++;
             if (full(r)) { if (done) done(); return; }
-            return page(src, r.params, r.p).then(function (j) { add((j && j.data) || [], r.ct); }, function (e) {
-                if (e && e.refused && missed.length < 500) { missed.push(r); return; }
-                TV.log("stalker: " + r.ct.name + " page " + r.p + ": " + e.message);
+            return page(src, r.params, r.p).then(function (j) { got(r, j); }, function (e) {
+                last = e && e.message;
+                if (e && e.refused) { refused++; keep(r); return; }
+                keep(r); inRow++;
+                if (++failed <= 3) TV.log("stalker: " + r.ct.name + " page " + r.p + ": " + last);
+                if (inRow >= DOWN && !hold && !cut) {
+                    TV.log("stalker: " + inRow + " pages failed in a row (" + last + "): the portal is down, asked again in 30 seconds");
+                    hold = down(0);
+                }
             }).then(function () { if (done) done(); });
-        }).then(function () {
-            if (!missed.length) return;
-            TV.log("stalker: " + missed.length + " pages refused by the portal, asked again one at a time");
-            var came = 0, inRow = 0;
+        }
+        return eachLimit(rest, JOBS, one).then(function () { return hold; }).then(function () {
+            if (cut || !missed.length) return;
+            TV.log("stalker: " + missed.length + " pages " + (refused ? "refused by the portal" : "failed (" + last + ")") + ", asked again one at a time");
+            var came = 0, no = 0;
             return missed.reduce(function (p, r) {
                 return p.then(function () {
-                    if (inRow >= 10 || full(r)) return;
-                    return new Promise(function (ok) { setTimeout(ok, 1200); }).then(function () { return page(src, r.params, r.p); })
-                        .then(function (j) { inRow = 0; came++; add((j && j.data) || [], r.ct); }, function () { inRow++; });
+                    if (no >= 10 || full(r)) return;
+                    return wait(1200).then(function () { return page(src, r.params, r.p); })
+                        .then(function (j) { no = 0; came++; got(r, j); }, function () { no++; });
                 });
-            }, Promise.resolve()).then(function () { TV.log("stalker: refused pages asked again: " + came + " came" + (came < missed.length ? ", " + (missed.length - came) + " still missing" : "")); });
-        });
+            }, Promise.resolve()).then(function () { TV.log("stalker: those pages asked again: " + came + " came" + (came < missed.length ? ", " + (missed.length - came) + " still missing" : "")); });
+        }).then(function () { return { cut: cut }; });
     }
     /* (2.1.1, #84) The refresh of a big portal: its new titles only. Each category is read from its newest page on
        (sortby=added) until a page brings a title already there, or 25 pages, instead of its thousands of pages again
@@ -621,9 +655,9 @@
             function only(add, idOf, cats2) { var had = {}; return function (d, ct) { var h = had[ct.id] || (had[ct.id] = knownIn.apply(null, cats2(ct))); add(d.filter(function (m) { if (!m || h[idOf(m)]) return false; h[idOf(m)] = 1; return true; }), ct); }; }
             byCat = null;
             return restPages(src, restA, only(addMovies, function (m) { return src.id + (m.is_series == 1 ? "|v" : "|m") + m.id; }, function (ct) { return [ct.id, g(ct)]; }), function () { return fullM() && fullS(); }, tick)
-                .then(function () { return restPages(src, restB, only(addSeries, function (m) { return src.id + "|s" + m.id; }, function (ct) { return [ct.id]; }), fullS, tick); })
-                .then(function () {
-                    if (stopped) return;                      // (not marked read: the next refresh goes on)
+                .then(function (r) { return r.cut ? r : restPages(src, restB, only(addSeries, function (m) { return src.id + "|s" + m.id; }, function (ct) { return [ct.id]; }), fullS, tick); })
+                .then(function (r) {
+                    if (stopped || r.cut) return;             // (not marked read: the next refresh goes on)
                     ((newM && newM.cats) || []).concat((newS && newS.cats) || []).forEach(function (c) { tail[c.ct.id] = c.total; });
                 });
         }).then(function () {
@@ -635,7 +669,7 @@
             /* A movie category stops once the movies are full; one that holds series goes on while the series aren't (#30:
                40,000 movies reached early, and every series category, filed among the movies, kept its first 14 shows) */
             return restPages(src, restM, addMovies, function (r) { return r.ct.hasSeries ? fullS() : fullM(); }, tick)
-                .then(function () { return restPages(src, restS, addSeries, fullS, tick); });
+                .then(function (r) { return r.cut ? r : restPages(src, restS, addSeries, fullS, tick); });
         }).then(function () {
         }).then(function () {
             return logoJob;

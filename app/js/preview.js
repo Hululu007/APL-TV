@@ -31,7 +31,7 @@
         return !TV.PORTRAIT && !TV.SMALL && TV.ytRoom() && (TV.WEB || !!TV.ytPage());
     }
     function busy() {
-        return !!document.hidden || away || late >= 3 || Date.now() < restUntil || !!TV.ytPlaying || document.body.classList.contains("has-video") ||
+        return !!document.hidden || away || late >= 3 || Date.now() < restUntil || !!TV.ytPlaying || !!(TV.saver && TV.saver.covers && TV.saver.covers()) || document.body.classList.contains("has-video") ||
             !!(TV.osd && TV.osd.pip && TV.osd.pip.on && TV.osd.pip.on()) || !!(TV.helper && TV.helper.down && TV.helper.down());
     }
     /* (3.0) in an opening card (js/opencard.js): with that setting, unless you turned Trailer Previews off yourself */
@@ -250,6 +250,9 @@
         want: want, leave: leave, stop: stop,
         frame: { to: frameTo, cmd: fcmd, heard: heard },               // (3.1) js/beforemovie.js: the same player, whole screen
         can: can,                                                       // Settings > Playback shows its rows
+        // (3.8.12, #258) js/saver.js: the trailer really playing now (null: none, not its delay nor its end), and since when; the whole screen its own
+        playing: function () { return cur && cur.playing && !cur.ending ? cur : null; },
+        full: function () { return full; },
         busy: function () { return !!cur; }                             // Home's banner waits instead of going to its next title
     };
 })(window);

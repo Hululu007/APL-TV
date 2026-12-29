@@ -19,6 +19,7 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  workflow_dispatch:       # (3.8.12) by hand: the Mac version too, see the desktop job
 
 # Only the release job writes: the package job runs the downloaded Tizen tools.
 permissions:
@@ -165,13 +166,12 @@ jobs:
   # (2.0) Windows, Linux (Steam Deck) and macOS: the same app in Electron (desktop/)
   desktop:
     name: APL TV for ${{ matrix.name }}
+    # The Mac version: one .dmg for Apple chips and Intel, signed ad hoc until there is an Apple Developer account.
+    # (3.8.12) Made by hand only (Run workflow): GitHub had no free Mac, and a release waited for hours. The release keeps
+    # the .dmg of the version before (release job): the app gets the new pages by itself.
     strategy:
       matrix:
-        include:
-          - { name: Windows, os: windows-latest, platform: win32 }
-          - { name: Linux, os: ubuntu-24.04, platform: linux }
-          # one .dmg for Apple chips and Intel, signed ad hoc until there is an Apple Developer account
-          - { name: macOS, os: macos-15, platform: darwin }
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"name":"Windows","os":"windows-latest","platform":"win32"},{"name":"Linux","os":"ubuntu-24.04","platform":"linux"},{"name":"macOS","os":"macos-26","platform":"darwin"}]' || '[{"name":"Windows","os":"windows-latest","platform":"win32"},{"name":"Linux","os":"ubuntu-24.04","platform":"linux"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -224,7 +224,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [wgt, ipk, apk, desktop]
     runs-on: ubuntu-latest
     permissions:
@@ -234,11 +234,19 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-          pattern: APL-TV-{wgt,ipk,apk,win32,linux,darwin}
+          pattern: APL-TV-{wgt,ipk,apk,win32,linux}
+      - name: The Mac version of the last release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir mac && cd mac
+          gh release download -R "$GITHUB_REPOSITORY" -p apl-tv-macos-universal.dmg -p SHA256SUMS.txt
+          grep ' apl-tv-macos-universal.dmg$' SHA256SUMS.txt | sha256sum -c -
+          mv apl-tv-macos-universal.dmg ../dist/
       - name: Every package is there
         run: |
           ls -l dist
-          for f in dist/apl-tv-v*.wgt dist/apl-tv-tizen4-v*.wgt dist/apl-tv-v*-lg-webos.ipk dist/apl-tv-v*-lg-webos-4k.ipk dist/apl-tv-v*-android.apk dist/SHA256SUMS-wgt.txt dist/SHA256SUMS-ipk.txt dist/SHA256SUMS-apk.txt dist/apl-tv-v*-windows-x64.zip dist/APL-TV-Setup-*.exe dist/apl-tv-v*-linux-x64.tar.gz dist/apl-tv-v*-linux-x86_64.AppImage dist/apl-tv-v*-linux-x86_64.flatpak dist/apl-tv-v*-macos-universal.dmg; do
+          for f in dist/apl-tv-v*.wgt dist/apl-tv-tizen4-v*.wgt dist/apl-tv-v*-lg-webos.ipk dist/apl-tv-v*-lg-webos-4k.ipk dist/apl-tv-v*-android.apk dist/SHA256SUMS-wgt.txt dist/SHA256SUMS-ipk.txt dist/SHA256SUMS-apk.txt dist/apl-tv-v*-windows-x64.zip dist/APL-TV-Setup-*.exe dist/apl-tv-v*-linux-x64.tar.gz dist/apl-tv-v*-linux-x86_64.AppImage dist/apl-tv-v*-linux-x86_64.flatpak dist/apl-tv-macos-universal.dmg; do
             [ -e "$f" ] || { echo "::error::missing $f" >&2; exit 1; }
           done
           [ -z "$(ls dist/*-personal* 2>/dev/null)" ] || { echo "::error::a personal package must never be published" >&2; exit 1; }
@@ -261,7 +269,6 @@ jobs:
           mv apl-tv-v*-linux-x64.tar.gz apl-tv-linux-x64.tar.gz
           mv apl-tv-v*-linux-x86_64.AppImage apl-tv-linux-x86_64.AppImage
           mv apl-tv-v*-linux-x86_64.flatpak apl-tv-linux-x86_64.flatpak
-          mv apl-tv-v*-macos-universal.dmg apl-tv-macos-universal.dmg
           sha256sum apl-tv-android.apk > SHA256SUMS-apk.txt
           sha256sum apl-tv.wgt apl-tv-v*.wgt apl-tv-tizen4.wgt apl-tv-lg-webos.ipk apl-tv-v*-lg-webos.ipk apl-tv-lg-webos-4k.ipk apl-tv-v*-lg-webos-4k.ipk apl-tv-android.apk APL-TV-Setup.exe apl-tv-windows-x64.zip apl-tv-macos-universal.dmg apl-tv-linux-x86_64.flatpak apl-tv-linux-x86_64.AppImage apl-tv-linux-x64.tar.gz > SHA256SUMS.txt
           ls -l

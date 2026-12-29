@@ -10,7 +10,8 @@
      only), dimmed, with the time,
      the date and the title in a corner, which changes every 3 minutes. Any
      key brings APL TV back (that key does nothing else).
-   A video playing is never covered: it moves by itself.
+   A video playing is never covered: it moves by itself. Nor is a trailer
+   behind the page (js/preview.js): its end is waited for.
    Recognising an OLED screen: LG says so itself (panelType); Samsung and
    Android TV sets by their model name (Samsung S85-S95, Sony A80-A95,
    Philips OLED…). An Android box cannot know the TV behind it: turn it on
@@ -157,6 +158,7 @@
         timers.push(setInterval(function () { tickClock(false); }, 10000));
         setTimeout(nextPicture, 1500);
         timers.push(setInterval(nextPicture, PICTURE_MS));
+        if (TV.preview) TV.preview.stop();                              // (3.8.12) nor under the pictures
         TV.log("screen saver on");
     }
     function hide() {
@@ -201,6 +203,7 @@
     }
     function screenOff(why) {
         offAt = Date.now();
+        if (TV.preview) TV.preview.stop();                              // (3.8.12) no trailer under a black screen
         if (!TV.WEBOS) {
             blackOn();
             var A = global.APLAndroid;
@@ -241,6 +244,31 @@
         if (!P || !P.state || !(P.state() === "PLAYING" || (P.isBuffering && P.isBuffering() && P.current && P.current()))) return false;
         return !(P.muted && P.muted() && !(TV.osd && TV.osd.isOpen && TV.osd.isOpen()));
     }
+    /* (3.8.12, #258) A trailer behind the page (js/preview.js) when the time comes: its end is waited for, 10 minutes at most,
+       then the screen saver (or the screen off) comes before the next one. Not later: on Home they follow one another as
+       long as nobody touches the remote, and the page around them would stay lit for hours on an OLED screen. With
+       Full-Screen Trailers the page is not there: the 5 minutes count from the last one (fullAt) */
+    var waits = {}, fullAt = 0;
+    function trailer(which, due) {
+        if (!due) { waits[which] = null; return false; }
+        var w = TV.preview && TV.preview.playing ? TV.preview.playing() : null;
+        if (!w) return false;
+        if (!waits[which]) waits[which] = w;
+        return waits[which] === w && Date.now() - w.at < 600000;
+    }
+    /* (3.8.12, #258) Samsung's own screen saver: Samsung asks each app to turn it off while someone watches without the
+       remote, and on again after (its guide "Setting Screensaver"). Off while a video or a trailer plays; a pause and the
+       pages keep it. Said to the TV when it changes only */
+    var tvSaver = null;
+    function samsungSaver() {
+        if (!TV.TIZEN) return;
+        var off = !document.hidden && !offAt && (playing() || watching() || !!(TV.preview && TV.preview.playing && TV.preview.playing())), A = global.webapis && global.webapis.appcommon;
+        if (off === tvSaver || (tvSaver === null && !off) || !A || typeof A.setScreenSaver !== "function") return;
+        var first = tvSaver === null;
+        tvSaver = off;
+        function no(e) { if (first) TV.log("Samsung's screen saver: " + ((e && (e.message || e.name)) || "refused")); }
+        try { A.setScreenSaver(off ? A.AppCommonScreenSaverState.SCREEN_SAVER_OFF : A.AppCommonScreenSaverState.SCREEN_SAVER_ON, function () {}, no); } catch (e) { no(e); }
+    }
     function idleOffMin() { return +TV.pref("screenOffIdle") || 0; }
 
     // Any key while the saver shows (or the screen is off) only brings APL TV back
@@ -268,20 +296,24 @@
 
     var bootAt = Date.now();
     setInterval(function () {
+        samsungSaver();
         var idle = Date.now() - Math.max(TV.keyAt || 0, bootAt);
+        if (TV.preview && TV.preview.full && TV.preview.full()) fullAt = Date.now();
+        var still = Math.min(idle, Date.now() - fullAt), due = still >= IDLE_MS && !playing();
         // (2.5, #84) paused or nothing playing for the minutes chosen: the screen off; something playing again turns it on
         var mins = idleOffMin();
         if (offAt && watching()) screenOn();
-        if (mins && !offAt && !document.hidden && !watching() && Math.min(idle, Date.now() - ptrAt) >= mins * 60000) { if (shown) hide(); screenOff((TV.player && TV.player.state && TV.player.state() === "PAUSED" ? "paused" : "nothing watched") + " for " + mins + " min"); return; }
+        var tired = !!mins && !offAt && !document.hidden && !watching() && Math.min(idle, Date.now() - ptrAt) >= mins * 60000;
+        if (!trailer("off", tired) && tired) { if (shown) hide(); screenOff((TV.player && TV.player.state && TV.player.state() === "PAUSED" ? "paused" : "nothing watched") + " for " + mins + " min"); return; }
         if (screenOffMode()) {
             if (shown) hide();
-            if (!offAt && !document.hidden && idle >= IDLE_MS && !playing()) screenOff();
+            if (!trailer("saver", due) && due && !offAt && !document.hidden) screenOff();
             if (offAt && playing()) screenOn();
             return;
         }
         if (offAt) { if (shown) hide(); return; }
         if (!on() || document.hidden) { if (shown) hide(); return; }
-        if (!shown && idle >= IDLE_MS && !playing()) show();
+        if (!trailer("saver", due) && due && !shown) show();
         if (shown && playing()) hide();
     }, 5000);
     setInterval(function () { shift(false); }, SHIFT_MS);
@@ -296,7 +328,7 @@
     oledMode();
     TV.onPref(function (k) { if (k === "oledMode") oledMode(); });
 
-    TV.saver = { oledMode: oledMode, screen: detect, on: on, show: show, hide: hide, isShown: function () { return shown; },
+    TV.saver = { oledMode: oledMode, screen: detect, on: on, show: show, hide: hide, isShown: function () { return shown; }, covers: function () { return shown || !!offAt; },
                  screenOff: TV.WEBOS ? function () { if (!offAt) screenOff(); } : null,     // (2.4, #84) js/idle.js
                  // (2.5, #84) Turn the Screen Off When Idle: whether the screen itself turns off here (LG) or goes black
                  realOff: !!TV.WEBOS, isOff: function () { return !!offAt; }, wake: screenOn };
