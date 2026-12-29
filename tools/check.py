@@ -33,6 +33,11 @@ for s in scripts:
     if r.returncode != 0:
         errors.append("syntax: %s\n%s" % (os.path.relpath(s, ROOT), r.stderr.strip()))
 
+# ---- (3.8.13) two functions of the same name in the same place: the second silently replaces the first ----
+_dbl = subprocess.run(["node", "--expose-internals", os.path.join(ROOT, "tools", "doubles.js")] + scripts, capture_output=True, text=True, encoding="utf-8")
+if _dbl.returncode != 0:
+    errors.append("two functions of the same name:\n" + (_dbl.stdout or _dbl.stderr).strip()[:1500])
+
 # ---- (2.1.3) the oldest screens: Samsung TVs of 2018 (Tizen 4.0) run the app on Chromium 56 and the helper on Node 4 ----
 # (Tizen 5.5 too: Node 4.4, whose Buffer.from broke the helper at load in 2.0). These are missing there; js/core.js and
 # service.js give a few others themselves (a stable sort, Buffer.from/alloc, URL, a stream's destroy).

@@ -584,6 +584,14 @@
             timer = setInterval(snap, +TV.load("snapTest", 0) || 2 * 60000);
             p = p.then(function (c) { return grow.end(c); });
         }
+        // (3.8.13) shows it had taken for movies (js/stalker.js epsIn): those stay among its movies until it is read whole, once (1: due, 2: done)
+        p.then(function (c) {
+            var w = TV.load("portalWhole", {}) || {}, was = w[src.id], n = c && c.asFilms;
+            if (c) delete c.asFilms;
+            if (n && !was) { w[src.id] = 1; TV.log("stalker: " + n + " shows were among the movies: read whole at the next refresh"); }
+            else if (!prev && !liveOnly && was === 1) w[src.id] = 2; else return;
+            TV.save("portalWhole", w);
+        }, function () {});
         p.then(function () { clearInterval(timer); delete loading[src.id]; }, function () { clearInterval(timer); delete loading[src.id]; });
         return p;
     }
@@ -957,7 +965,7 @@
         var c = cats[src.id];
         // (2.4.8, #84) also when read to fit this device, and when its loading was cut: it goes on from there (js/stalker.js tailPages)
         function here(p) { return !p.capped || (!p.capped.helper && !!p.capped.key); }
-        return hasVod(c) && (c.v || 1) >= CATALOG_V && count(c) >= (c.unfinished ? 2000 : 20000) && here(c.movies) && here(c.series);
+        return hasVod(c) && (TV.load("portalWhole", {}) || {})[src.id] !== 1 && (c.v || 1) >= CATALOG_V && count(c) >= (c.unfinished ? 2000 : 20000) && here(c.movies) && here(c.series);
     }
     function loadFull(src, progress, liveOnly, upd) {
         return (src.type === "xtream" ? loadXtream(src, progress, liveOnly) : src.type === "stalker" ? loadStalker(src, progress, null, liveOnly && hasVod(cats[src.id]), upd ? cats[src.id] : null, cats[src.id]) : isMedia(src) ? loadMedia(src, progress) : loadM3U(src, progress)).then(function (c) { return took(src, c); }, function (e) {
@@ -2189,11 +2197,11 @@
             namesSaveT = 0;
             var cur = TV.load("names", null) || {}, keys = Object.keys(cur);
             // (2.4) never the names of your favorites, groups and My List: they find them again when a playlist's numbers change
-            if (keys.length > 6000) { var keep = keptIds(); keys.filter(function (k) { return !keep[k]; }).slice(0, keys.length - 6000).forEach(function (k) { delete cur[k]; }); }
+            if (keys.length > 6000) { var keep = keptNames(); keys.filter(function (k) { return !keep[k]; }).slice(0, keys.length - 6000).forEach(function (k) { delete cur[k]; }); }
             TV.save("names", cur);
         }, 3000);
     }
-    function keptIds() {
+    function keptNames() {
         var o = {};
         function add(l) { (Array.isArray(l) ? l : []).forEach(function (id) { o[id] = 1; }); }
         add(favIds()); add(TV.load("mylist", [])); (chanGroups() || []).forEach(function (g) { add(g.ids); });

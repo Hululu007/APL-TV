@@ -195,8 +195,10 @@
     }
     /* (2.1.3) The pages under a full-screen video are not seen (css/tv.css: .is-fullscreen .top, .views and .detail at
        opacity 0): the top bar's clock, written when the minute changes (js/ui.js), brought the page back every minute
-       ("shown again after 58 s (change: #clock.status__clock childList)", crash reports #117 and #123) */
-    function under(t) { return document.body.classList.contains("is-fullscreen") && !!t.closest("#top, #views, .detail, .dlp"); }
+       ("shown again after 58 s (change: #clock.status__clock childList)", crash reports #117 and #123).
+       (3.8.13, report 7F9OBG, Reddit: "the information screen will pop-up") Its name was given to another function too since 3.8.7,
+       which opens the bar's buttons: it was called here instead, each minute. tools/doubles.js looks for that now */
+    function underVideo(t) { return document.body.classList.contains("is-fullscreen") && !!t.closest("#top, #views, .detail, .dlp"); }
     function stillGo() {
         stillFor = 0;
         if (!stillObs) stillObs = new MutationObserver(function (list) {
@@ -206,7 +208,7 @@
                 if (list[i].type === "attributes" && list[i].oldValue === t.getAttribute(list[i].attributeName)) continue;
                 if (t && t.nodeType !== 1) t = t.parentNode;
                 // the hidden bar's own time and clock change by themselves: anything else is shown, the page comes back
-                if (!t || !t.closest || !t.closest(".osd__bar, .osd__clock, .osd__shade") && !under(t)) {
+                if (!t || !t.closest || !t.closest(".osd__bar, .osd__clock, .osd__shade") && !underVideo(t)) {
                     stillEnd("change: " + (t ? (t.id ? "#" + t.id : "") + "." + String(t.className || t.nodeName).split(" ").slice(0, 2).join(".") + " " + list[i].type + (list[i].attributeName ? " " + list[i].attributeName : "") : "?"));
                     return;
                 }
@@ -1326,6 +1328,7 @@
         add("s:mv", "grid", T("Multiview"), function () { return !!mvItems().length; }, function () { var x = mvItems(); if (x.length > 1) TV.menu(T("Multiview"), x); else x[0].run(); });
         add("s:sleep", "moon", T("Sleep Timer"), null, function () { var x = []; sleepItem(x); x[0].run(); });
         add("s:set", "gear", T("Settings"), null, setMenu);
+        if (TV.crash) add("s:report", "upload", T("Send a Report"), null, function () { TV.crash.manual(); });          // (3.8.13, #223) right when it happens
         return l;
     }
     // (3.8.7, #223) js/playerset.js: Settings beside the picture

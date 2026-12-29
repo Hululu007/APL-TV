@@ -15,6 +15,7 @@ import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.exoplayer.DecoderCounters;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -63,6 +64,9 @@ final class Tiles {
     private volatile long[] stillMs = new long[N];
     private volatile boolean[] stuck = new boolean[N];
     private final boolean[] soft = new boolean[N];
+    /* (3.8.13) the player's name this server wants (js/core.js vidUaFor), as for the main video: a provider that had refused
+       "APL TV" let the big video in under another name, and refused every other tile */
+    private final String[] ua = new String[N];
     private static final MediaCodecSelector SOFT = (mime, secure, tunnel) -> {
         List<MediaCodecInfo> l = new ArrayList<>(MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel));
         if (mime.startsWith("video/")) Collections.sort(l, (a, b) -> Boolean.compare(b.softwareOnly, a.softwareOnly));
@@ -85,7 +89,7 @@ final class Tiles {
         DefaultExtractorsFactory ex = new DefaultExtractorsFactory()
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES | DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS);
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
-            .setUserAgent("APL TV (Android)").setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(15000).setReadTimeoutMs(20000);
+            .setUserAgent(ua[i] == null || ua[i].isEmpty() ? "APL TV (Android)" : ua[i]).setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(15000).setReadTimeoutMs(20000);
         // a small cushion each: four players share the memory the app may use
         DefaultLoadControl load = new DefaultLoadControl.Builder().setBufferDurationsMs(8000, 20000, 2000, 4000).setTargetBufferBytes(16 << 20).build();
         // (2.4.2) the main player's renderers: MP2 and Dolby sound with our own decoders where the device has none (or a silent one)
@@ -96,9 +100,14 @@ final class Tiles {
         // (3.8.11) a stream with several qualities: Full HD at most in a tile, as on an LG (its 4K is for the whole screen)
         p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon().setMaxVideoSize(1920, 1080).build());
         p.addListener(new androidx.media3.common.Player.Listener() {
+            // (3.8.13) a channel its server closed: said at once (the page saw its picture still 13 s later). A movie at its end stays there
+            @Override public void onPlaybackStateChanged(int state) {
+                if (state == androidx.media3.common.Player.STATE_ENDED && url[i] != null && exo[i] == p && at[i] < 0) event(i, "the stream ended");
+            }
             @Override public void onPlayerError(PlaybackException e) {
                 if (url[i] != null && exo[i] != null && Tls.letIn(act, e, Player.urlOf(e, url[i]))) { exo[i].prepare(); return; }       // (3.8.3, #221)
-                event(i, e.getErrorCodeName() + (e.getCause() != null ? " " + e.getCause().getClass().getSimpleName() : ""));
+                Throwable c = e.getCause();
+                event(i, e.getErrorCodeName() + (c != null ? " " + c.getClass().getSimpleName() : "") + (c instanceof HttpDataSource.InvalidResponseCodeException ? " HTTP " + ((HttpDataSource.InvalidResponseCodeException) c).responseCode : ""));
             }
         });
         PlayerView v = new PlayerView(act);
@@ -168,7 +177,11 @@ final class Tiles {
                 p[i] = Math.max(0, exo[i].getCurrentPosition());
                 d[i] = Math.max(0, exo[i].getDuration());
             }
-            posMs = p; durMs = d; stillMs = q; stuck = k;
+            // (3.8.13, report R9A941) a picture that stands still: what its player waits for, said in the log when it is opened again
+            String[] z = new String[N];
+            for (int i = 0; i < N; i++) if (exo[i] != null && q[i] > 3000) { int t = exo[i].getPlaybackState();
+                z[i] = (t == 2 ? "waits for data" : t == 3 ? "ready" : t == 4 ? "ended" : "idle") + ", " + exo[i].getTotalBufferedDuration() / 1000 + " s ahead" + (exo[i].isLoading() ? ", loading" : ", not loading"); }
+            says = z; posMs = p; durMs = d; stillMs = q; stuck = k;
             if (any) ui.postDelayed(this, 1000);
         }
     };
@@ -201,6 +214,9 @@ final class Tiles {
     double dur(int i) { long[] d = durMs; return i < 0 || i >= N ? 0 : d[i] / 1000.0; }
     boolean stuck(int i) { boolean[] k = stuck; return i >= 0 && i < N && k[i]; }
     void soft(int i, boolean on) { if (i >= 0 && i < N) ui.post(() -> soft[i] = on); }
+    void name(int i, String n) { if (i >= 0 && i < N) ui.post(() -> ua[i] = n); }
+    private volatile String[] says = new String[N];
+    String says(int i) { String[] z = says; return i < 0 || i >= N || z[i] == null ? "" : z[i]; }
     double still(int i) { long[] q = stillMs; return i < 0 || i >= N ? 0 : q[i] / 1000.0; }
     void volume(int i, boolean on) {
         if (i < 0 || i >= N) return;

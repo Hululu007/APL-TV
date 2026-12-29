@@ -927,6 +927,9 @@
         var own = /^media:[^:]+:fd:/.test(c.opts && c.opts._via || ""), held = !own && refusedConn(why) && !(c.opts && c.opts.live) && justLeft(c.url), list;
         c.counted = !own && !!(c.opts && c.opts.live) && !c.opts.waited && !started && (refusedConn(why) || !!c.opts.one) && !!left && left.host === hostOf(c.url) && Date.now() - left.at < 60000;
         list = held ? LEFT_DELAYS : c.counted ? COUNTED_DELAYS : !own && refusedConn(why) ? BUSY_DELAYS : DELAYS;
+        /* (3.8.13, #223, report PLE3O9) a channel its server closes every 45 s or so: opened again each time, it played well, and was
+           given up at the fifth. One that played for 20 s starts the count again */
+        if (c.opts && c.opts.live && started && goodSince && Date.now() - goodSince > 20000) attempts = 0;
         if (attempts >= list.length) { TV.log("giving up after " + attempts + " reconnections (" + why + ")"); fail(held ? "held " + why : why); return; }
         if (held && !c.heldSaid) {
             c.heldSaid = true;
@@ -2135,6 +2138,8 @@
 
     TV.player = {
         // (3.8.3, #246) an address for another player of the page (js/multiview.js): the helper's when this server wants the token on the pieces
+        // (3.8.13) an iPhone's other tiles, whose player cannot say the name this server wants: through the helper, which says it
+        named: function (url) { return TV.IOS && /^https?:/i.test(url) && TV.vidUaFor(url) && TV.helper && TV.helper.relay ? oldAsk(url).then(null, function () { return url; }) : null; },
         address: function (url) { var add = wantsAdd(url, true); if (!add && wantsOld(url)) return oldAsk(url).then(null, function () { return url; }); return add && TV.helper && TV.helper.relay ? TV.helper.relay(url, "hls-" + fp(hostOf(url) + TV.vidUaFor(url)), TV.vidUaFor(url) ? { "User-Agent": TV.vidUaFor(url) } : {}).then(function (a) { return relayName(a, add); }, function () { return url; }) : null; },
         stillCounted: stillCounted, known4k: knownUhd, slowLine: lineIsSlow,
         tvDrawsSubs: function () { return !useAv && lgOn >= 0; },

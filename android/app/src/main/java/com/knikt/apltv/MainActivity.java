@@ -907,6 +907,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface public double mvStill(int i) { return tiles.still(i); }          // (3.8.11) for how long its picture has stood still (s)
         @JavascriptInterface public boolean mvStuck(int i) { return tiles.stuck(i); }
         @JavascriptInterface public void mvSoft(int i, boolean on) { tiles.soft(i, on); }         // said before mvPlay
+        @JavascriptInterface public String mvSays(int i) { return tiles.says(i); }          // (3.8.13) what a still tile's player waits for, for the log
+        @JavascriptInterface public void mvUa(int i, String ua) { tiles.name(i, ua); }         // (3.8.13) said before mvPlay
         @JavascriptInterface public void mvVolume(int i, boolean on) { tiles.volume(i, on); }
         @JavascriptInterface public void mvStop(int i) { tiles.stop(i); }
         /* (3.4, #224) js/osd.js: whether this device has the small window, a video full screen that may go to it, the player's

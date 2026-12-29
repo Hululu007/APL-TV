@@ -458,6 +458,8 @@
         /* prev (2.1.1, #84): the catalog from before, for a refresh of the new titles only (newPages): the ids of its
            titles by category, made once */
         var byCat = null;
+        var filmsIn = {};
+        function inPrev(cat, id) { return !!(filmsIn[cat] || (filmsIn[cat] = knownIn(cat)))[id]; }
         function knownIn() {
             var cs = Array.prototype.slice.call(arguments), had = {};
             if (!byCat) {
@@ -479,23 +481,24 @@
             var cid = src.id + ":v" + ct.id.split(":").pop();
             ct.hasSeries = true;                                                 // its pages are still wanted when the movies are full
             if (!vodCats[cid]) { vodCats[cid] = 1; out.series.cats.push({ id: cid, name: ct.name, raw: ct.raw, tag: ct.tag, lang: ct.lang, adult: ct.adult, kind: "series", count: 0 }); }
-            var name = s.name || s.o_name || "", t = S.title(name), list = Array.isArray(s.series) ? s.series : [], sn = seasonOf(name);
+            var name = s.name || s.o_name || "", t = S.title(name), list = epsIn(s), sn = seasonOf(name), own = s.is_series != 1;
+            if (own && prev && inPrev(ct.id, src.id + "|m" + s.id)) out.asFilms = (out.asFilms || 0) + 1;      // js/data.js newOnly
             out.series.items.push(mk.s({
-                id: src.id + "|v" + s.id, src: src.id, seriesId: s.id, kind: "series", name: name, title: t.title !== name ? t.title : undefined,
+                id: src.id + "|v" + s.id, src: src.id, seriesId: own ? packed(s.id, list, s.cmd) : s.id, kind: "series", name: name, title: t.title !== name ? t.title : undefined,
                 year: t.year || parseInt(s.year, 10) || 0, _yp: !t.year || undefined, poster: img(src, s.screenshot_uri || s.cover_big), cat: cid, rating: parseFloat(s.rating_imdb || s.rating_kinopoisk) || 0,
                 added: Date.parse(String(s.added || "").replace(" ", "T")) / 1000 || 0,
-                eps: list.length ? list.map(function (n) { var e = parseInt(n, 10) || 0; return { id: s.id + "_" + sn + "_" + e, season: sn, episode: e, url: addr(src, "vod", s.cmd, e) }; }) : undefined
+                eps: list.length && !own ? list.map(function (n) { var e = parseInt(n, 10) || 0; return { id: s.id + "_" + sn + "_" + e, season: sn, episode: e, url: addr(src, "vod", s.cmd, e) }; }) : undefined
             }));
         }
         function addMovies(d, ct) {
             d.forEach(function (m) {
                 if (!m || !m.cmd) return;
-                if (m.is_series == 1) { addVodSeries(m, ct); return; }
+                if (isShow(m)) { addVodSeries(m, ct); return; }
                 if (fullM()) return;
                 nM++;
                 var name = m.name || m.o_name || "", t = S.title(name);
                 out.movies.items.push(mk.m({
-                    id: src.id + "|m" + m.id, src: src.id, sid: m.id, url: addr(src, "vod", m.cmd) + "::m" + encodeURIComponent(m.id), kind: "movie", name: name, title: t.title !== name ? t.title : undefined,
+                    id: src.id + "|m" + m.id, src: src.id, sid: m.id, url: addr(src, "vod", m.cmd) + ":" + (parseInt(epsIn(m)[0], 10) || "") + ":m" + encodeURIComponent(m.id), kind: "movie", name: name, title: t.title !== name ? t.title : undefined,
                     year: t.year || parseInt(m.year, 10) || 0, _yp: !t.year || undefined, poster: img(src, m.screenshot_uri || m.cover_big), cat: ct.id, rating: parseFloat(m.rating_imdb || m.rating_kinopoisk) || 0,
                     added: Date.parse(String(m.added || "").replace(" ", "T")) / 1000 || 0, ext: "mp4"
                 }));
@@ -595,7 +598,7 @@
             return call(src, "type=vod&action=get_categories").then(function (vc) {
                 out.movies.cats = cats(vc, src.id, "movie", "");
                 if (prev) return newPages(src, out.movies.cats, movieParams, addMovies, function (ct) { var g = ct.id.split(":").pop(); return knownIn(ct.id, src.id + ":v" + g); },
-                    function (m) { return src.id + (m.is_series == 1 ? "|v" : "|m") + m.id; }).then(function (r) { newM = r; });
+                    function (m) { return src.id + (isShow(m) ? "|v" : "|m") + m.id; }).then(function (r) { newM = r; });
                 return firstPages(src, out.movies.cats, movieParams, addMovies).then(function (r) { restM = r; });
             }).catch(function (e) { TV.log("stalker movies: " + e.message); out.failed.movies = e.message; });
         }).then(function () {
@@ -654,7 +657,7 @@
             var all = restA.length + restB.length, got = 0, tick = function () { got++; if (progress.share) progress.share(got / all); };
             function only(add, idOf, cats2) { var had = {}; return function (d, ct) { var h = had[ct.id] || (had[ct.id] = knownIn.apply(null, cats2(ct))); add(d.filter(function (m) { if (!m || h[idOf(m)]) return false; h[idOf(m)] = 1; return true; }), ct); }; }
             byCat = null;
-            return restPages(src, restA, only(addMovies, function (m) { return src.id + (m.is_series == 1 ? "|v" : "|m") + m.id; }, function (ct) { return [ct.id, g(ct)]; }), function () { return fullM() && fullS(); }, tick)
+            return restPages(src, restA, only(addMovies, function (m) { return src.id + (isShow(m) ? "|v" : "|m") + m.id; }, function (ct) { return [ct.id, g(ct)]; }), function () { return fullM() && fullS(); }, tick)
                 .then(function (r) { return r.cut ? r : restPages(src, restB, only(addSeries, function (m) { return src.id + "|s" + m.id; }, function (ct) { return [ct.id]; }), fullS, tick); })
                 .then(function (r) {
                     if (stopped || r.cut) return;             // (not marked read: the next refresh goes on)
@@ -701,9 +704,43 @@
         var m = /\bS(\d{1,2})(?:\b|E\d)|\b(?:season|saison|temporada|staffel|stagione|sezon)\s*(\d{1,2})\b/i.exec(String(name || ""));
         return m ? parseInt(m[1] || m[2], 10) || 1 : 1;
     }
+    /* (3.8.13, Reddit: "Hindi TV Serials VOD", fine in SmartSTB) A show filed among the movies by an older portal: nothing says it
+       is one but its list of episodes ("series": ["1","2",...]), and one link for them all, asked with the episode's number. It was
+       taken for a movie, whose link plays nothing. A MAG box goes by that list too. A daily serial has hundreds of them: kept
+       in a few letters ("1-412"), not as so many addresses. One number alone stays a movie, its link asked with that number */
+    function epsIn(m) {
+        var l = m && m.series, k;
+        if (l && typeof l === "object" && !Array.isArray(l)) { k = l; l = Object.keys(k).map(function (x) { return k[x]; }); }
+        return Array.isArray(l) ? l.filter(function (n) { return parseInt(n, 10) > 0; }) : [];
+    }
+    function isShow(m) { return !!m && (m.is_series == 1 || epsIn(m).length > 1); }
+    function packed(id, list, cmd) {
+        var n = list.map(function (x) { return parseInt(x, 10); }).sort(function (a, b) { return a - b; }), out = [], i = 0, j;
+        while (i < n.length) { j = i; while (j + 1 < n.length && n[j + 1] - n[j] <= 1) j++; out.push(n[j] > n[i] ? n[i] + "-" + n[j] : String(n[i])); i = j + 1; }
+        return "eps:" + id + "|" + out.join(",") + "|" + cmd;
+    }
+    function unpacked(src, item) {
+        var m = /^eps:([^|]*)\|([^|]*)\|([\s\S]*)$/.exec(String(item.seriesId || "")), sn = seasonOf(item.name), l = [], seasons = {};
+        if (!m) return null;
+        m[2].split(",").forEach(function (r) { var a = r.split("-"), to = +(a[1] || a[0]); for (var e = +a[0]; e && e <= to; e++) l.push({ id: m[1] + "_" + sn + "_" + e, season: sn, episode: e, title: "", url: addr(src, "vod", m[3], e), image: "", plot: "" }); });
+        if (l.length) seasons[sn] = l;
+        return { seasons: seasons, info: {} };
+    }
     /* A series' seasons and episodes (asked when its page opens): from the series module, or from the video club for a
        series filed among the movies (its id has "|v") */
     function seriesInfo(src, item) {
+        var here = unpacked(src, item), own = here && /^eps:([^|]*)/.exec(item.seriesId)[1];
+        /* A daily serial has a new episode each day, and a big portal's titles are not read again: its list as it is now, found by
+           its name. A portal that does not search, or is slow: the list from before */
+        if (here) return Promise.race([
+            call(src, "type=vod&action=get_ordered_list&category=" + encodeURIComponent(String(item.cat || "").split(":").pop().replace(/^v/, "") || "*") + "&genre=*&sortby=added&fav=0&search=" + encodeURIComponent(item.name) + "&p=1", 8000),
+            new Promise(function (ok) { setTimeout(ok, 8000); })
+        ]).then(function (j) {
+            var m = ((j && j.data) || []).filter(function (x) { return x && String(x.id) === own && x.cmd && epsIn(x).length; })[0];
+            if (!m) return here;
+            item.seriesId = packed(m.id, epsIn(m), m.cmd);
+            return unpacked(src, item);
+        }, function () { return here; });
         var type = /\|v[^|]*$/.test(item.id) ? "vod" : "series";
         var mid = item.seriesId;
         function listOf(params) { return call(src, "type=" + type + "&action=get_ordered_list&movie_id=" + encodeURIComponent(mid) + params, 60000); }
@@ -785,20 +822,64 @@
             } catch (e) { end(0); }
         });
     }
+    function said(st) { return st > 0 ? "HTTP " + st : st === 0 ? "no answer" : "too slow"; }
+    // the players' names a video's server may want: this screen's own first (what the TV's player says), then the usual ones
+    function vidNames() {
+        return [String((global.navigator || {}).userAgent || "")].concat(TV.playerNames ? TV.playerNames() : [], "Lavf/60.16.100").filter(function (n, i, l) { return n && l.indexOf(n) === i; });
+    }
+    function nameOf(ua) { return /^Mozilla/.test(ua) ? "this screen" : ua.split("/")[0]; }
+    // a link for the log: how it is made, never what it says (its server, its long codes and its answers stay out)
+    function shape(link) {
+        var m = /^(\w+):\/\/[^\/?#]*([^?#]*)(\?[^#]*)?/.exec(link) || [];
+        return "a link " + (m[1] || "?") + "://…" + String(m[2] || "").split("/").slice(-4).map(function (x) { return !x || /^(movies?|live|vod|media|play|series|videos?|files?|hls|index\.\w+|\w+\.php)$/i.test(x) ? x : "(" + x.length + ")" + (/\.\w{2,4}$/.exec(x) || [""])[0]; }).join("/") +
+            (m[3] ? "?" + m[3].slice(1).split("&").map(function (x) { return x.split("=")[0].slice(0, 20); }).slice(0, 8).join(",") : "");
+    }
     function playable(src, makers, fail) {
         var i = 0, first = "", s = sessions[src.id], full = headers(src, s && s.token);
         var sets = [["all the portal's", full], ["a MAG box's name and the portal's cookie", { "User-Agent": full["User-Agent"], "Cookie": full.Cookie }], ["a MAG box's name", { "User-Agent": full["User-Agent"] }]];
         var relay = !TV.ANDROID && !relayOld && TV.helper && TV.helper.relay;
+        /* (3.8.13, report J19OZF: an episode's file answered 404 and its own address 403 to every MAG way) Some portals'
+           videos sit on a server that only lets a video player in: each way that gave a link is asked again under the
+           players' names alone, a new link each time (it can be good once). The name let in is kept for this portal and
+           comes first next time. Nothing more is asked when a MAG way works. */
+        var gave = [], names = vidNames(), kept = (TV.load("portalVid", {}) || {})[src.id];
+        if (kept) sets.unshift([nameOf(kept), { "User-Agent": kept }]);
+        function asPlayers() {
+            var w = 0, n = 0, until = Date.now() + 20000;
+            names = names.filter(function (x) { return x !== kept; });
+            function next() {
+                if (n >= names.length) { n = 0; w++; }
+                if (w >= gave.length || w > 2 || Date.now() > until) return Promise.resolve("");
+                var mk = gave[w], ua = names[n++], id = src.id + "-n" + n, hd = { "User-Agent": ua };
+                return Promise.resolve().then(mk.make).then(function (link) {
+                    return link ? TV.helper.relay(link, id, hd).then(function (u) {
+                        return status(u).then(function (st) {
+                            TV.log("stalker: " + mk.name + ", as " + nameOf(ua) + ": " + said(st));
+                            if (st !== 200 && st !== 206) return next();
+                            var m = TV.load("portalVid", {}) || {}; m[src.id] = ua; TV.save("portalVid", m);
+                            if (mk.once) return u;
+                            return Promise.resolve().then(mk.make).then(function (fresh) { return fresh && fresh !== link ? TV.helper.relay(fresh, id, hd) : u; }, function () { return u; });
+                        });
+                    }) : next();
+                }).then(null, next);
+            }
+            return next();
+        }
         function nextMaker() {
             if (i >= makers.length) {
                 if (!first) throw fail;
-                if (relay) TV.log("stalker: every way to this video was refused by its server");
-                return relay ? viaRelay(src, first) : first;
+                if (!relay || relayOld) return relay ? viaRelay(src, first) : first;
+                return asPlayers().then(function (u) {
+                    if (u) return u;
+                    TV.log("stalker: every way to this video was refused by its server");
+                    return viaRelay(src, first);
+                });
             }
             var mk = makers[i++];
             return Promise.resolve().then(mk.make).then(function (link) {
-                if (!link) return nextMaker();
+                if (!link) { if (mk.name !== "the movie's files") TV.log("stalker: " + mk.name + ": the portal gave no link"); return nextMaker(); }
                 if (!first) first = link;
+                if (gave.indexOf(mk) < 0) { gave.push(mk); if (relay) TV.log("stalker: " + mk.name + ": " + shape(link)); }
                 if (!relay || relayOld) return link;                       // no relay (Android, an old helper): the first link, as before
                 var k = 0, was = tookLink;
                 tookLink = false;
@@ -807,7 +888,7 @@
                     var set = sets[k++], id = src.id + "-" + k;
                     return TV.helper.relay(link, id, set[1]).then(function (u) {
                         return status(u).then(function (st) {
-                            TV.log("stalker: " + mk.name + ", with " + set[0] + " headers: " + (st > 0 ? "HTTP " + st : st === 0 ? "no answer" : "too slow"));
+                            TV.log("stalker: " + mk.name + ", with " + set[0] + " headers: " + said(st));
                             // (3.0) refused, but it was asked before OK: it may only have run out, the same way with a new link
                             if (st !== 200 && st !== 206 && was) { was = false; i--; if (first === link) first = ""; return nextMaker(); }
                             if (st !== 200 && st !== 206) return nextSet();
@@ -956,7 +1037,7 @@
             }); } }];
             /* A movie the portal keeps as files (#30: "nothing_to_play", id 0, for every movie it listed): its own list is
                asked once, and its first file's ways come next */
-            if (movieId && !m[4]) ways.push({ name: "the movie's files", make: function () {
+            if (movieId) ways.push({ name: "the movie's files", make: function () {
                 filesP = filesP || call(src, "type=vod&action=get_ordered_list&movie_id=" + encodeURIComponent(movieId) + "&season_id=0&episode_id=0&p=1", 30000).then(function (f) {
                     var list = (f && f.data) || [], file = list.filter(function (x) { return x && x.cmd && x.cmd !== cmd; })[0];
                     fileLog("the movie's own list", list, file);

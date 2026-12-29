@@ -58,6 +58,7 @@ Then add your playlist: on a TV, APL TV shows a QR code and you type your link o
 - **Live TV and the TV Guide your way**: the channels in a row, as a list with their long names whole, or as a wall of large pictures where the channel you stay on plays in place; the categories in a column on the left, which can step aside when you reach the posters of Movies and Series; one tab for both if you use only one; and channel numbers you can turn off. In the guide, its own text size, compact rows, a glass guide over the channel, a wide column for long names, or no names at all, and new episodes have their NEW tag.
 - **Your player, your buttons**: show, hide and move each button of the player, for live TV and for movies, with the remote or by dragging them on your phone's page. Add a **Settings** button that opens a panel over the video, or keep **Back, Play and Forward** in the middle. The clock over the video has its own size and shade. APL TV can also start **where you left off**, or always on a movie or a series you choose.
 - **Multiview, a small one on top**: one channel or movie on the whole screen, a small one over it in the corner (computers, phones, tablets, Android TVs and the browser). A movie or an episode has its own controls there: pause, back, forward. The names on the videos can be hidden. On a phone held upright, two channels **one above the other**; on an open foldable or a tablet too, on the whole screen.
+- **Send a Report right when it happens**: in Multiview, hold OK. In the player, turn on its button in Settings > Playback > Player Buttons.
 - **Your debrid service as a library**: sign in to Real-Debrid, AllDebrid, Premiumize or TorBox with a code, find what your account holds in **My Cloud**, and use several services that take over from each other.
 - **Opening Cards**: a poster you stay on opens into a wide picture, or a much larger one if you like, and plays its trailer. Movies and series from portals, addons and media servers start sooner.
 - **Podcasts**: video and audio shows, search, speed and your place in each episode, without any playlist.
@@ -238,6 +239,7 @@ What people told us about their own screens, in issues and on Reddit. Tell us ab
 | Samsung S95F | Tizen 10 | Live TV and replays, installed with Apps2Samsung | A 4K channel paused for more than about two minutes needs a USB drive ([#248](../../issues/248)) |
 | Samsung QN70F | Tizen 10 | Installed with Apps2Samsung, Stremio addons | |
 | Samsung QN55S90C | Tizen 7 | Installed with Apps2Samsung, a Plex server | |
+| Samsung UE55NU8055 (2018) | Tizen 4.0 | Installed by hand (`apl-tv-tizen4.wgt`): everything works | |
 | LG OLED G5 | webOS 25 | Everything (the developer's own screen) | |
 | LG OLED C1 (2021) | webOS 6 | Installed with Developer Mode, updates by itself | |
 | LG 43UR7500PSC | webOS 23 | A big Stalker portal: live TV, movies and series, through APL TV's helper for its MAG-only movies | |

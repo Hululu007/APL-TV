@@ -1,7 +1,7 @@
 /* A portal that stops answering (HTTP 502) while its catalog is read: js/stalker.js in a small world of its own.
    node tools/portal-check.js [app/js folder]. Time runs 2000 times faster. */
 var fs = require("fs"), vm = require("vm"), path = require("path"), dir = process.argv[2] || path.join(__dirname, "..", "app", "js"), bad = 0;
-var CATS = 3, PAGES = 40, PER = 14, ALL = CATS * PAGES * PER;
+var CATS = 3, PAGES = 40, PER = 14, ALL = CATS * PAGES * PER, shows = null;
 function world(down) {
     var w = { asked: 0, failed: 0, log: [], vt: 0 };
     var g = { console: console, JSON: JSON, Promise: Promise, Math: Math, Date: Date, encodeURIComponent: encodeURIComponent, decodeURIComponent: decodeURIComponent, Intl: Intl, clearTimeout: clearTimeout,
@@ -18,16 +18,19 @@ function world(down) {
                 if (q.action === "get_categories") return js(q.type === "vod" ? [1, 2, 3].map(function (i) { return { id: String(i), title: "Movies " + i }; }) : []);
                 if (q.action === "get_all_channels") return js({ data: [{ id: "1", name: "One", cmd: "x", number: "1", tv_genre_id: "1", logo: "http://h/1.png" }] });
                 if (q.action === "get_genres") return js([{ id: "1", title: "News" }]);
+                if (q.action === "create_link") { if (shows) { shows.said.cmd = q.cmd; shows.said.series = q.series; } return js({ cmd: "ffmpeg http://h/play/" + q.series }); }
                 if (q.action !== "get_ordered_list" || q.type !== "vod") return js({});
+                if (q.search) { var k = +q.search.split(" ")[2]; return js({ data: shows && shows.found !== false ? [{ id: q.category + "_" + k, name: q.search, cmd: "/media/9.mpg", series: shows.series }] : [{ id: "0", name: "other", cmd: "x", series: [] }] }); }
                 var c = +q.category, p = +q.p; w.asked++;
                 if (down(w, c, p)) { w.failed++; var e = new Error("HTTP 502"); e.status = 502; return no(e); }
                 var d = []; for (var i = 0; i < PER && p <= PAGES; i++) { var n = (p - 1) * PER + i; d.push({ id: c + "_" + n, name: "Film " + c + " " + n, cmd: "f" + n, added: new Date(1.79e12 - n * 36e5).toISOString().slice(0, 19).replace("T", " ") }); }
+                if (shows && c === shows.c) d.forEach(function (x) { x.series = shows.series; x.cmd = "/media/9.mpg"; }); else d.forEach(function (x) { x.series = []; });
                 js({ total_items: PAGES * PER, max_page_items: PER, data: d });
             }, 1); });
         } } };
     vm.createContext(g);
     ["smart.js", "stalker.js"].forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), g, { filename: f }); });
-    w.TV = g.TV; return w;
+    w.TV = g.TV; w.g = g; return w;
 }
 function base() { return { live: { cats: [], chans: [] }, movies: { cats: [], items: [] }, series: { cats: [], items: [] }, failed: {} }; }
 var src = { id: "s1", name: "P", type: "stalker", portal: "http://h/c/", mac: "00:1A:79:00:00:01" };
@@ -52,5 +55,29 @@ function is(what, ok, more) { if (!ok) bad++; console.log((ok ? "ok   " : "BAD  
     w = world(function (o, k, p) { return k === 2 && (p === 7 || p === 21); }); a = await load(w); is("two pages that never come: all the others", uniq(a.movies.items) === ALL - 2 * PER, uniq(a.movies.items) + ", " + w.failed + " failed requests"); is("  not asked for ever", w.failed <= 8);
     // one page that fails, then comes
     var once = 0; w = world(function (o, k, p) { return k === 1 && p === 9 && ++once <= 2; }); a = await load(w); is("a page that failed twice, then comes: every title", uniq(a.movies.items) === ALL, uniq(a.movies.items) + " of " + ALL);
+    // an older portal: its shows are among the movies, told by their list of episodes only, one link for all of them
+    var said = {}, day = [], show = null; for (var e = 1; e <= 412; e++) if (e !== 300) day.push(String(e));
+    w = world(function () { return false; }); shows = { c: 2, series: day, said: said }; a = await load(w); show = a.series.items[0];
+    is("shows filed as movies: in Series", a.series.items.length === PAGES * PER && a.movies.items.length === ALL - PAGES * PER, a.series.items.length + " series, " + a.movies.items.length + " movies");
+    is("  small in memory", JSON.stringify(show).length < 420, JSON.stringify(show).length + " letters for 411 episodes");
+    w.TV.data = w.TV.data || {}; w.TV.data.sources = function () { return [src]; };
+    var info = await w.TV.stalker.seriesInfo(src, show), eps = info.seasons[1] || []; is("  every episode, the one it lacks left out", eps.length === 411 && eps[298].episode === 299 && eps[299].episode === 301, eps.length + " episodes");
+    shows.series = day.concat("413"); info = await w.TV.stalker.seriesInfo(src, show); is("  tomorrow's episode, without reading the portal again", info.seasons[1].length === 412, info.seasons[1].length + " episodes");
+    shows.found = false; info = await w.TV.stalker.seriesInfo(src, show); is("  a portal that does not search: the ones from before", info.seasons[1].length === 412); shows.found = true;
+    is("  an episode's link is asked with its number", await w.TV.stalker.resolve(eps[4].url) === "http://h/play/5" && said.cmd === "/media/9.mpg" && said.series === "5", JSON.stringify(said));
+    shows = null; w = world(function () { return false; }); a = await load(w); shows = { c: 2, series: day, said: said }; c = await load(w, a); is("  taken for movies before: told, to be read whole once", c.asFilms > 0, c.asFilms + " seen"); shows = null;
+    // an episode whose video server refuses every MAG way (report J19OZF): the players' names, a new link each time, and the one let in kept
+    for (var letIn of ["MAG", "VLC", ""]) {
+        shows = null; w = world(function () { return false; }); var links = 0, asked2 = [], store2 = {}, T2 = w.TV, h2 = T2.helper, was2 = h2.sget;
+        T2.data = { sources: function () { return [src]; } }; T2.load = function (k, d) { return k in store2 ? store2[k] : d; }; T2.save = function (k, v) { store2[k] = v; }; T2.playerNames = function () { return ["VLC/3", "okhttp/4"]; };
+        h2.sget = function (url) { return /get_ordered_list/.test(url) ? Promise.resolve(JSON.stringify({ js: { data: [{ id: "77", cmd: "http://v/own/abc" }] } })) : /create_link/.test(url) ? Promise.resolve(JSON.stringify({ js: { cmd: /file_77/.test(decodeURIComponent(url)) ? "ffmpeg http://v/link/" + (++links) : "" } })) : was2.apply(h2, arguments); };
+        h2.relay = function (u, id, hd) { return Promise.resolve("px|" + u + "|" + hd["User-Agent"]); };
+        w.g.XMLHttpRequest = function () { var x = this; x.open = function (m, u) { x.u = u; }; x.abort = function () {}; x.send = function () { asked2.push(x.u); setTimeout(function () { x.readyState = 2; x.status = letIn && /link/.test(x.u) && x.u.indexOf(letIn) > 0 ? 206 : 404; x.onreadystatechange(); }, 0); }; };
+        var ep = "stalker:s1:vodep:5:1:2:x:vod", got = await T2.stalker.resolve(ep), n1 = asked2.length, name = got.split("|")[2]; asked2.length = 0; var got2 = await T2.stalker.resolve(ep);
+        if (letIn === "MAG") is("a video let in for a MAG box: nothing more is asked", /MAG/.test(name) && n1 === 1 && !store2.portalVid, n1 + " asked, " + name.slice(0, 40));
+        else if (letIn) { is("refused to a MAG box, let in as VLC: played as VLC, with a new link", name === "VLC/3" && +got.split("|")[1].split("/").pop() === links - 2, n1 + " asked, " + got); is("  kept for this portal: asked first the next time", asked2.length === 1 && got2.split("|")[2] === "VLC/3", asked2.length + " asked"); }
+        else is("refused to everybody: it says so, and ends", w.log.some(function (l) { return /every way to this video was refused/.test(l); }) && /^px/.test(got) && n1 < 30, n1 + " asked");
+        if (!letIn) console.log("      log: " + w.log.filter(function (l) { return /a link |no link|as VLC/.test(l); }).slice(0, 5).join(" | "));
+    }
     console.log(bad ? bad + " BAD" : "ALL GOOD"); process.exit(bad ? 1 : 0);
 })().catch(function (e) { console.log("BAD  " + e.stack); process.exit(1); });

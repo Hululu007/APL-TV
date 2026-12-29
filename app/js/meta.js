@@ -255,7 +255,6 @@
     // the cover to show at once
     function cover(item) { var m = item && known(item); return m && wrongCover(item, m) ? m.poster : item && item.poster || ""; }
     // what is known of it at once, without asking
-    function known(item) { var m = memo[cacheKey(item)]; return m && m.tl === askedIn() ? m : null; }
     // letters everyone who reads a Latin alphabet can read
     function latin(t) { return /[a-z]/i.test(t) && !/[^\u0000-\u024f\u1e00-\u1eff\u2000-\u206f\u2122]/.test(t); }
 
