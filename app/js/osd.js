@@ -3283,12 +3283,13 @@
             // (2.2) Settings › Playback › Back Keeps Playing: into the corner, nothing stops (the bar first goes, as now)
             if (cornerOnBack()) { if (shown && TV.player.state() !== "PAUSED") { hideBar(); return; } pipStart(); return; }
             /* (2.0) Back with nothing on the screen no longer leaves at once: the bar shows and says so; Back again
-               within 3 s leaves (a press by mistake stopped the movie) */
-            if (Date.now() - backArmed <= 3000) { backArmed = 0; TV.toastOff(); finish(); return; }
+               within 5 s, as long as the words and the bar are there, leaves (a press by mistake stopped the movie; 3 s before
+               3.8.10: a Back a moment later only put the bar away, PR 257) */
+            if (Date.now() - backArmed <= 5200) { backArmed = 0; TV.toastOff(); finish(); return; }
             // (2.1) a phone: its back gesture or button leaves at once (Netflix, YouTube); a TV's remote is pressed by mistake
             if (TV.PHONE) { finish(); return; }
             if (shown && TV.player.state() !== "PAUSED") { hideBar(); return; }
-            if (!shown) { backArmed = Date.now(); drawVod(); show(); TV.toast(T("Press Back again to stop")); return; }
+            if (!shown) { backArmed = Date.now(); drawVod(); show(); TV.toast(T("Press Back again to stop"), true); return; }
             finish();
         }
     }
