@@ -3424,6 +3424,10 @@ window.TV_LANG_AR = {
     "A 1930s movie palace: your film on its screen, between velvet curtains.": "قصر سينما من ثلاثينيات القرن الماضي: فيلمك على شاشته بين ستائر مخملية.",
     "Space Station": "محطة الفضاء",
     "3D Themes": "سمات ثلاثية الأبعاد",
+    "Hide the Column on the Posters": "إخفاء العمود فوق الملصقات",
+    "The posters take the whole screen. Left on the first one of a row brings the categories back.": "تملأ الملصقات الشاشة كلها. زر اليسار على أول ملصق في الصف يعيد الفئات.",
+    "Keep the Pause on a USB Drive": "حفظ الإيقاف المؤقت على محرك USB",
+    "For long pauses, in 4K above all: a paused channel is kept on the drive your recordings go to, up to an hour. With no drive plugged in, this screen's memory is used as before.": "للإيقاف الطويل، وخاصة بدقة 4K: تُحفظ القناة الموقوفة على محرك التسجيلات لمدة تصل إلى ساعة. إذا لم يكن هناك محرك متصل، تُستخدم ذاكرة هذه الشاشة كما في السابق.",
     "Title Page Buttons": "أزرار صفحة العنوان",
     "On the page of a movie or a series: round buttons with their sign, all on one line, or their names in full.": "في صفحة الفيلم أو المسلسل: أزرار دائرية برموزها، كلها في سطر واحد، أو أسماؤها كاملة.",
     "A part of APL TV on this TV is still from before 2.0 and can't update itself: the new movies and series of your playlist no longer arrive. Install APL TV once again the way you first installed it (APL Launcher Setup, Apps2Samsung, or its .ipk on LG). Your playlists and settings stay. After that, it updates itself.": "جزء من APL TV على هذا التلفاز ما زال من قبل الإصدار 2.0 ولا يمكنه تحديث نفسه: لم تعد الأفلام والمسلسلات الجديدة في قائمتك تصل. ثبّت APL TV مرة أخرى بالطريقة التي ثبّته بها أول مرة (APL Launcher Setup أو Apps2Samsung أو ملف ‎.ipk على LG). تبقى قوائمك وإعداداتك. بعد ذلك يحدّث نفسه.",
@@ -3949,5 +3953,13 @@ window.TV_LANG_AR = {
     "{name} Tab": "قسم {name}",
     "The tab of your media server in the top bar. Off: it goes away; its movies and series stay on Home, in Movies and in Series.": "قسم خادم الوسائط في الشريط العلوي. عند الإيقاف: يختفي، وتبقى أفلامه ومسلسلاته في الرئيسية وفي الأفلام والمسلسلات.",
     "Channel Names in the Guide": "أسماء القنوات في الدليل",
-    "The channel's name next to its logo in the TV Guide. Off: a larger logo and the number only; a channel without a logo keeps its name.": "اسم القناة بجانب شعارها في دليل البرامج. عند الإيقاف: شعار أكبر والرقم فقط، وتحتفظ القناة التي بلا شعار باسمها."
+    "The channel's name next to its logo in the TV Guide. Off: a larger logo and the number only; a channel without a logo keeps its name.": "اسم القناة بجانب شعارها في دليل البرامج. عند الإيقاف: شعار أكبر والرقم فقط، وتحتفظ القناة التي بلا شعار باسمها.",
+    "APL TV follows APL Launcher": "APL TV يتبع APL Launcher",
+    "APL TV has its own look again": "عاد APL TV إلى مظهره الخاص",
+    "Follow APL Launcher?": "هل تريد اتباع APL Launcher؟",
+    "APL TV can use the same language, the same clock and the same Reduce Motion as the home screen of this TV. You can change it in Settings > Display.": "يمكن لـ APL TV استخدام اللغة نفسها والساعة نفسها وإعداد تقليل الحركة نفسه كما في الشاشة الرئيسية لهذا التلفاز. يمكنك تغيير ذلك من الإعدادات > العرض.",
+    "Follow APL Launcher": "اتباع APL Launcher",
+    "The same language, the same clock and the same Reduce Motion as the home screen of this TV. Yours are kept, and come back when it is off.": "اللغة نفسها والساعة نفسها وإعداد تقليل الحركة نفسه كما في الشاشة الرئيسية لهذا التلفاز. إعداداتك محفوظة وتعود عند إيقافه.",
+    "A home screen for this TV, free, by the maker of APL TV. With it, your channels and what you were watching are on the home, and its Search finds what is in APL TV.": "شاشة رئيسية مجانية لهذا التلفاز من مطوّر APL TV. معها تكون قنواتك وما كنت تشاهده على الشاشة الرئيسية، ويجد بحثها ما هو موجود في APL TV.",
+    "How to install it: scan the code with your phone's camera.": "لتثبيته: امسح الرمز بكاميرا هاتفك."
 };

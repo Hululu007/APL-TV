@@ -3391,6 +3391,10 @@ window.TV_LANG_ZH = {
     "A 1930s movie palace: your film on its screen, between velvet curtains.": "20 世纪 30 年代的电影宫：你的电影在天鹅绒幕布之间放映。",
     "Space Station": "空间站",
     "3D Themes": "3D 主题",
+    "Hide the Column on the Posters": "浏览海报时隐藏分类栏",
+    "The posters take the whole screen. Left on the first one of a row brings the categories back.": "海报占满整个屏幕。在一行的第一张海报上按左键，分类栏会重新出现。",
+    "Keep the Pause on a USB Drive": "将暂停内容存到 U 盘",
+    "For long pauses, in 4K above all: a paused channel is kept on the drive your recordings go to, up to an hour. With no drive plugged in, this screen's memory is used as before.": "适合长时间暂停，尤其是 4K：暂停的频道会保存在您录像所用的存储设备上，最长一小时。未插入设备时，仍像以前一样使用本机内存。",
     "Title Page Buttons": "影片页面的按钮",
     "On the page of a movie or a series: round buttons with their sign, all on one line, or their names in full.": "在电影或剧集页面：带图标的圆形按钮，全部排成一行，或显示完整名称。",
     "A part of APL TV on this TV is still from before 2.0 and can't update itself: the new movies and series of your playlist no longer arrive. Install APL TV once again the way you first installed it (APL Launcher Setup, Apps2Samsung, or its .ipk on LG). Your playlists and settings stay. After that, it updates itself.": "这台电视上的 APL TV 有一部分仍是 2.0 之前的版本，无法自行更新：你的播放列表中的新电影和新剧集不再更新。请按首次安装的方式再安装一次 APL TV（APL Launcher Setup、Apps2Samsung，或在 LG 上使用其 .ipk）。你的播放列表和设置会保留。之后它会自动更新。",
@@ -3946,5 +3950,13 @@ window.TV_LANG_ZH = {
     "{name} Tab": "{name} 标签页",
     "The tab of your media server in the top bar. Off: it goes away; its movies and series stay on Home, in Movies and in Series.": "媒体服务器在顶部栏中的标签页。关闭后：标签页不再显示，其电影和剧集仍保留在首页、电影和剧集中。",
     "Channel Names in the Guide": "节目单中的频道名称",
-    "The channel's name next to its logo in the TV Guide. Off: a larger logo and the number only; a channel without a logo keeps its name.": "在节目单中，台标旁显示频道名称。关闭后：只显示更大的台标和频道号；没有台标的频道仍显示名称。"
+    "The channel's name next to its logo in the TV Guide. Off: a larger logo and the number only; a channel without a logo keeps its name.": "在节目单中，台标旁显示频道名称。关闭后：只显示更大的台标和频道号；没有台标的频道仍显示名称。",
+    "APL TV follows APL Launcher": "APL TV 正在跟随 APL Launcher",
+    "APL TV has its own look again": "APL TV 已恢复自己的外观",
+    "Follow APL Launcher?": "要跟随 APL Launcher 吗？",
+    "APL TV can use the same language, the same clock and the same Reduce Motion as the home screen of this TV. You can change it in Settings > Display.": "APL TV 可以使用与这台电视主屏幕相同的语言、时钟和“减少动态效果”设置。你可以在 设置 > 显示 中更改。",
+    "Follow APL Launcher": "跟随 APL Launcher",
+    "The same language, the same clock and the same Reduce Motion as the home screen of this TV. Yours are kept, and come back when it is off.": "与这台电视主屏幕相同的语言、时钟和“减少动态效果”设置。你自己的设置会保留，关闭后恢复。",
+    "A home screen for this TV, free, by the maker of APL TV. With it, your channels and what you were watching are on the home, and its Search finds what is in APL TV.": "由 APL TV 作者制作的免费电视主屏幕。有了它，你的频道和正在看的内容会出现在主屏幕上，它的搜索也能找到 APL TV 里的内容。",
+    "How to install it: scan the code with your phone's camera.": "安装方法：用手机相机扫描二维码。"
 };

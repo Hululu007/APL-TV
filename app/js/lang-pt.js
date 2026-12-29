@@ -3567,6 +3567,10 @@ window.TV_LANG_PT = {
     "A 1930s movie palace: your film on its screen, between velvet curtains.": "Um palácio do cinema dos anos 1930: seu filme na tela, entre cortinas de veludo.",
     "Space Station": "Estação espacial",
     "3D Themes": "Temas em 3D",
+    "Hide the Column on the Posters": "Ocultar a coluna nos pôsteres",
+    "The posters take the whole screen. Left on the first one of a row brings the categories back.": "Os pôsteres ocupam a tela toda. Esquerda no primeiro de uma fileira traz as categorias de volta.",
+    "Keep the Pause on a USB Drive": "Guardar a pausa em um pen drive",
+    "For long pauses, in 4K above all: a paused channel is kept on the drive your recordings go to, up to an hour. With no drive plugged in, this screen's memory is used as before.": "Para pausas longas, principalmente em 4K: o canal pausado fica na unidade das suas gravações, por até uma hora. Sem nenhuma unidade conectada, a memória desta tela é usada como antes.",
     "Title Page Buttons": "Botões da página do título",
     "On the page of a movie or a series: round buttons with their sign, all on one line, or their names in full.": "Na página de um filme ou de uma série: botões redondos com seu ícone, todos em uma linha, ou os nomes por extenso.",
     "A part of APL TV on this TV is still from before 2.0 and can't update itself: the new movies and series of your playlist no longer arrive. Install APL TV once again the way you first installed it (APL Launcher Setup, Apps2Samsung, or its .ipk on LG). Your playlists and settings stay. After that, it updates itself.": "Uma parte do APL TV nesta TV ainda é anterior à 2.0 e não consegue se atualizar: os filmes e séries novos da sua playlist não chegam mais. Instale o APL TV mais uma vez como da primeira vez (APL Launcher Setup, Apps2Samsung ou o .ipk na LG). Suas playlists e ajustes continuam. Depois disso, ele se atualiza sozinho.",
@@ -4092,5 +4096,13 @@ window.TV_LANG_PT = {
     "{name} Tab": "Aba {name}",
     "The tab of your media server in the top bar. Off: it goes away; its movies and series stay on Home, in Movies and in Series.": "A aba do seu servidor de mídia na barra superior. Desativado: ela some; os filmes e séries dele continuam no Início, em Filmes e em Séries.",
     "Channel Names in the Guide": "Nomes dos canais no guia",
-    "The channel's name next to its logo in the TV Guide. Off: a larger logo and the number only; a channel without a logo keeps its name.": "O nome do canal ao lado do logo no guia de TV. Desativado: só um logo maior e o número; um canal sem logo mantém o nome."
+    "The channel's name next to its logo in the TV Guide. Off: a larger logo and the number only; a channel without a logo keeps its name.": "O nome do canal ao lado do logo no guia de TV. Desativado: só um logo maior e o número; um canal sem logo mantém o nome.",
+    "APL TV follows APL Launcher": "O APL TV segue o APL Launcher",
+    "APL TV has its own look again": "O APL TV voltou ao próprio visual",
+    "Follow APL Launcher?": "Seguir o APL Launcher?",
+    "APL TV can use the same language, the same clock and the same Reduce Motion as the home screen of this TV. You can change it in Settings > Display.": "O APL TV pode usar o mesmo idioma, o mesmo relógio e o mesmo ajuste Reduzir movimento da tela inicial desta TV. Você pode mudar em Configurações > Tela.",
+    "Follow APL Launcher": "Seguir o APL Launcher",
+    "The same language, the same clock and the same Reduce Motion as the home screen of this TV. Yours are kept, and come back when it is off.": "O mesmo idioma, o mesmo relógio e o mesmo ajuste Reduzir movimento da tela inicial desta TV. Os seus ficam guardados e voltam quando for desativado.",
+    "A home screen for this TV, free, by the maker of APL TV. With it, your channels and what you were watching are on the home, and its Search finds what is in APL TV.": "Uma tela inicial para esta TV, grátis, do criador do APL TV. Com ela, seus canais e o que você estava assistindo ficam no início, e a busca dela encontra o que está no APL TV.",
+    "How to install it: scan the code with your phone's camera.": "Para instalar: escaneie o código com a câmera do celular."
 };

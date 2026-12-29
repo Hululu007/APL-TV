@@ -80,7 +80,7 @@ var svcCopy = (function () {
     var fs0 = require("fs"), mf = SVC_DIR + "/meta.json", meta = null;
     try { meta = JSON.parse(fs0.readFileSync(mf, "utf8")); } catch (e) { return null; }
     try {
-        if (!meta.version || meta.bad || vcmp(meta.version, "3.8.8") <= 0) return null;    // the installed version (VERSION below)
+        if (!meta.version || meta.bad || vcmp(meta.version, "3.8.9") <= 0) return null;    // the installed version (VERSION below)
         if ((meta.tries || 0) >= 2) { meta.bad = "did not start twice"; fs0.writeFileSync(mf, JSON.stringify(meta)); return null; }
         meta.tries = (meta.tries || 0) + 1;
         fs0.writeFileSync(mf, JSON.stringify(meta));
@@ -121,7 +121,7 @@ function reqOpts(target, more) {
     return o;
 }
 
-var PORT = 8765, VERSION = "3.8.8";
+var PORT = 8765, VERSION = "3.8.9";
 var IDLE_MS = 15 * 60 * 1000, SESSION_MS = 20 * 60 * 1000;
 var UA = "APL TV/" + VERSION + " (" + (global.APLTV_PLATFORM || "Tizen") + ")";
 
@@ -1951,15 +1951,43 @@ function pxPath(u, h, q) { return "/px/f/" + pxName(u) + "?h=" + encodeURICompon
    server wants it there too: an address of the playlist without any query takes the playlist's own */
 function queryOf(u) { var m = /^[^?#]*\?([^#]+)/.exec(String(u || "")); return m ? m[1] : ""; }
 function withQuery(u, q) { return q && !/[?#]/.test(u) ? u + "?" + q : u; }
-function pxRewrite(text, base, h, q) {
+function pxRewrite(text, base, h, q, key) {
+    var steady = key ? pxSteady(text, base, key) : null, n = 0;
     return String(text).split(/\r?\n/).map(function (line) {
         var t = line.trim();
         if (!t) return line;
         try {
             if (t.charAt(0) === "#") return line.replace(/URI="([^"]+)"/g, function (m, u) { return 'URI="' + pxPath(withQuery(new URL(u, base).toString(), q), h, q) + '"'; });
-            return pxPath(withQuery(new URL(t, base).toString(), q), h, q);
+            var u = withQuery(new URL(t, base).toString(), q);
+            return pxPath(steady ? steady(n++, u) : u, h, q);
         } catch (e) { return line; }
     }).join("\n");
+}
+/* (3.8.9, #246 again: "the channel freezes every minute or so") A live playlist whose pieces get a new token, or another
+   server's name, at each reading: a piece already given then came back here under another address, and an iPhone's player
+   stops at once on that (CoreMedia -12312, "Media Entry URL not match previous playlist"). A piece keeps the address it was
+   first given by its number, and what is asked for behind it is its newest one. */
+var pxLists = {}, pxNow = {};
+function pxForget(l, below) {
+    Object.keys(l.seq).forEach(function (n) { if (below === undefined || +n < below) { delete pxNow[l.seq[n]]; delete l.seq[n]; } });
+}
+function pxSteady(text, base, key) {
+    if (!/#EXTINF/.test(text) || /#EXT-X-ENDLIST/.test(text)) return null;
+    var m = /#EXT-X-MEDIA-SEQUENCE:\s*(\d+)/.exec(text), first = m ? +m[1] : 0, l = pxLists[key], keys = Object.keys(pxLists);
+    if (!l) {
+        if (keys.length >= 6) { keys.sort(function (a, b) { return pxLists[a].at - pxLists[b].at; }); pxForget(pxLists[keys[0]]); delete pxLists[keys[0]]; }
+        l = pxLists[key] = { seq: {}, first: first };
+    }
+    l.at = Date.now();
+    if (first + 3 < l.first) pxForget(l);                       // the channel started again from a lower number: other pieces
+    l.first = first;
+    pxForget(l, first - 30);
+    return function (n, u) {
+        var was = l.seq[first + n];
+        if (!was) { l.seq[first + n] = u; delete pxNow[u]; return u; }
+        if (was !== u) pxNow[was] = u;
+        return was;
+    };
 }
 /* One request with those headers, redirects followed: the answer as it comes, and the address it came from (the
    base of a playlist's relative addresses) */
@@ -1995,7 +2023,7 @@ function pxServe(req, res, q) {
        Samsung's player then refused every portal movie or episode in .mp4 whose index is at its end ("prepare failed
        InvalidAccessError" at once, M8 07/12): it reads that index only when its first answer is a 206 */
     if (req.headers.range) hd.Range = req.headers.range;
-    pxGet(q.u, hd, function (err, up, url) {
+    pxGet(pxNow[q.u] || q.u, hd, function (err, up, url) {
         if (err) { log("relay failed " + redact(q.u) + ": " + err.message); send(res, 502, { error: err.message }); return; }
         var type = String(up.headers["content-type"] || "");
         var playlist = /mpegurl/i.test(type) || /\.m3u8?(\?|$)/i.test(url.split("#")[0]);
@@ -2007,7 +2035,7 @@ function pxServe(req, res, q) {
             up.on("end", function () {
                 var text = Buffer.concat(chunks).toString("utf8");
                 // rewritten, so whole: 200 even when the player asked a range of it (206 with another length broke ffmpeg)
-                var body = Buffer.from(/^\s*#EXTM3U/.test(text) ? pxRewrite(text, url, q.h, q.q ? queryOf(url) || queryOf(q.u) : "") : text, "utf8");
+                var body = Buffer.from(/^\s*#EXTM3U/.test(text) ? pxRewrite(text, url, q.h, q.q ? queryOf(url) || queryOf(q.u) : "", q.h + " " + q.u) : text, "utf8");
                 res.writeHead(200, { "Content-Type": "application/vnd.apple.mpegurl", "Content-Length": body.length, "Cache-Control": "no-store" });
                 res.end(body);
             });
@@ -3308,6 +3336,14 @@ function hlsPick(vars, want, most) {
     });
     return best;
 }
+/* (3.8.9) the copy of a paused channel on a slow line (js/player.js lineIsSlow): the best quality under 600 kb/s, else the
+   lightest. The best one never came in time: "timeout", and the pause was lost */
+function hlsLight(vars) {
+    var under = vars.filter(function (v) { return v.bw && v.bw <= 600000; }), low = null;
+    if (under.length) return hlsPick(under, null, 2160);
+    vars.forEach(function (v) { if (!low || v.bw < low.bw) low = v; });
+    return low;
+}
 // a piece's IV: given by the key, or its sequence number (RFC 8216, 5.2)
 function hlsIv(k, seq) {
     var iv = Buffer.alloc(16), h = String(k.iv || "").replace(/^0x/i, "");
@@ -3498,7 +3534,7 @@ function hlsGot(job, url, text, final, t0) {
     var h = job.hls, r = job.r, p = hlsParse(text, final);
     if (!p) { hlsLater(job, "not a playlist"); return; }
     if (p.master) {
-        var v = hlsPick(p.vars, h.want, job.shift ? 2160 : HLS_MAX_H);
+        var v = job.shift && job.shift.light && !h.want ? hlsLight(p.vars) : hlsPick(p.vars, h.want, job.shift ? 2160 : HLS_MAX_H);
         if (!v) { hlsLater(job, "no picture in the playlist"); return; }
         if (!h.want) log("recording " + r.id + ": " + p.vars.length + " pictures, " + (v.h ? v.h + "p at " : "") + Math.round(v.bw / 1000) + " kb/s chosen");
         h.want = { bw: v.bw, h: v.h };
@@ -3810,6 +3846,24 @@ function hlsIndex(job, force) {
    (2.5.7, Reddit) "Pause is not available for this channel": fMP4 pieces and a sound sent apart from the picture can't be
    one MPEG-TS stream: kept as they come, given back as an HLS channel (rawGo). Only DRM can't be kept. */
 var TS_DIR = (global.APLTV_TMP || "/tmp") + "/apltv-ts", TS_SEG_MS = 4000, TS_MAX_MS = 60 * 60 * 1000, TS_MAX_BYTES = global.APLTV_TS_MAX || 400 * 1024 * 1024;
+/* (3.8.9, #248: "is there a way to keep it on a USB drive?") The app may ask for the drive the recordings go to: a paused 4K
+   channel fills a TV's memory in minutes. A real drive only (recOnDrive), in a folder of its own beside the recordings,
+   emptied like the other one; none plugged in: the memory, as before */
+var TS_MEM = TS_DIR, TS_USB_BYTES = global.APLTV_TS_USB || 8 * 1024 * 1024 * 1024, TS_USB_LEFT = 1536 * 1024 * 1024;
+function tsUsbDir() {
+    var d = null, w, fs = require("fs");
+    try { d = recFindDir(); } catch (e) {}
+    if (!d) return null;
+    w = process.env.APLTV_REC_DIR ? { on: "yes", mb: 0 } : recOnDrive(d);
+    if (w.on !== "yes" || (w.mb && w.mb < REC_SMALL)) return null;
+    d += "/Paused";
+    try { fs.mkdirSync(d); } catch (e2) { if (e2.code !== "EEXIST") return null; }
+    return d;
+}
+// the room it may take there: never the last 1.5 GB, which a recording under way may need
+function tsUsbRoom(d) {
+    try { var x = require("fs").statfsSync(d); return Math.min(TS_USB_BYTES, x.bavail * x.bsize - TS_USB_LEFT); } catch (e) { return TS_USB_BYTES / 2; }          // (an older Node can't tell)
+}
 var tsRec = null;             // { id, url, segs: [{ n, t, bytes, file, done }], total, rq, res, err, waiters, retries, started }
 function tsFile(n) { return TS_DIR + "/s" + n + ".ts"; }
 /* (3.8.5, #248, a report of Upper2810) A Samsung stopped this service while a 4K channel was paused, its memory just filled.
@@ -3825,6 +3879,11 @@ function tsBack(id) {
     var fs = require("fs"), j = null, segs = [], total = 0, end = 0, r;
     if (tsRec || !id) return false;
     try { j = JSON.parse(fs.readFileSync(tsList(), "utf8")); } catch (e) {}
+    if (!j) {          // (3.8.9) kept on the drive
+        TS_DIR = tsUsbDir() || TS_MEM;
+        try { if (TS_DIR !== TS_MEM) j = JSON.parse(fs.readFileSync(tsList(), "utf8")); } catch (e3) {}
+        if (!j) TS_DIR = TS_MEM;
+    }
     if (!j || j.id !== id || !Array.isArray(j.segs)) return false;
     j.segs.forEach(function (s) {
         var st = null;
@@ -3999,6 +4058,11 @@ function tsFail(r, why) {
 function tsWrite(r, buf) {
     if (r.full) return;
     var fs = require("fs"), now = Date.now(), cur = r.segs[r.segs.length - 1];
+    if (r.usb && !r.onFirst) {          // a drive: a few large writes, not fifty small ones a second
+        r.few.push(buf); r.fewN += buf.length;
+        if (r.fewN < 524288 && now - r.fewAt < 700) return;
+        buf = Buffer.concat(r.few); r.few = []; r.fewN = 0; r.fewAt = now;
+    }
     if (!cur || cur.done || now - cur.t >= TS_SEG_MS) {
         if (cur) cur.done = true;
         cur = { n: r.next++, t: now, bytes: 0, done: false };
@@ -4030,13 +4094,16 @@ function tsWrite(r, buf) {
 /* most: (2.4.7) at most that many bytes kept (automatic timeshift keeps every channel watched: less than a pause you ask for)
    (2.5.6) ua: the User-Agent the player sends that server; alt: the HLS address an Xtream .ts was made from
    (2.5.7) lang: the language heard, for a channel that sends each one apart; rawOk: the app knows /ts/live.m3u8 */
-function tsStart(url, most, ua, alt, lang, rawOk, cb) {
+function tsStart(url, most, ua, alt, lang, rawOk, cb, usb, light) {
     tsStop();
-    var fs = require("fs");
+    var fs = require("fs"), place = usb ? tsUsbDir() : null, room = place ? tsUsbRoom(place) : 0;
+    if (place && room < Math.min(200 * 1024 * 1024, TS_USB_BYTES)) { log("timeshift: the drive is almost full, the memory is used"); place = null; }
+    TS_DIR = place || TS_MEM;
+    if (usb) log("timeshift: " + (place ? "on the drive, up to " + Math.round(room / 1048576) + " MB" : "no drive for it, in the memory"));
     try { fs.mkdirSync(TS_DIR, { recursive: true }); } catch (e) { try { fs.mkdirSync(TS_DIR); } catch (x) {} }   // Node 8: no recursive
     tsSweep();
-    var r = tsRec = { id: newToken(), url: url, segs: [], next: 0, total: 0, max: most > 0 ? Math.min(TS_MAX_BYTES, Math.max(20 * 1024 * 1024, most)) : TS_MAX_BYTES, waiters: [], retries: 0, started: Date.now(), err: "", live: false,
-                      ua: ua, alt: alt, lang: lang, raw: null, rawOk: rawOk, useAlt: false, job: null, stopped: false, hold: 0, full: 0 };
+    var r = tsRec = { id: newToken(), url: url, segs: [], next: 0, total: 0, usb: !!place, few: [], fewN: 0, fewAt: 0, max: place ? room : most > 0 ? Math.min(TS_MAX_BYTES, Math.max(20 * 1024 * 1024, most)) : TS_MAX_BYTES, waiters: [], retries: 0, started: Date.now(), err: "", live: false,
+                      ua: ua, alt: alt, lang: lang, raw: null, rawOk: rawOk, light: !!light, useAlt: false, job: null, stopped: false, hold: 0, full: 0 };
     var done = false;
     r.onFirst = function (err) { if (done) return; done = true; clearTimeout(t); if (err) { if (tsRec === r) tsStop(); cb(err); } else cb(null, r); };
     var t = setTimeout(function () { if (r.onFirst && !(r.raw && rawReady(r, true))) r.onFirst(new Error("timeout")); }, 20000);
@@ -4045,7 +4112,7 @@ function tsStart(url, most, ua, alt, lang, rawOk, cb) {
 }
 function tsInfo(r) {
     if (r.raw) return rawInfo(r);
-    return { id: r.id, hls: 1, live: r.live, err: r.err, full: r.full, back: r.back, max: r.max, from: r.segs.length ? r.segs[0].t : 0, to: Date.now(), bytes: r.total, segs: r.segs.map(function (sg) { return sg.t; }) };
+    return { id: r.id, hls: 1, usb: !!r.usb, live: r.live, err: r.err, full: r.full, back: r.back, max: r.max, from: r.segs.length ? r.segs[0].t : 0, to: Date.now(), bytes: r.total, segs: r.segs.map(function (sg) { return sg.t; }) };
 }
 /* ---------- (2.5.7) a kept channel whose pieces can't be one MPEG-TS stream ----------
    fMP4 pieces, or a sound with a playlist of its own (many American channels): "Pause is not available for this channel".
@@ -6816,6 +6883,22 @@ function radioScript(o) {
     show();
 }
 
+/* The names of the lists for APL Launcher's Search, sent in parts by js/launcherlink.js: written beside the final file,
+   put in its place once whole. In the app's own data folder on Samsung (the launcher reads it as root, and it is still
+   there after a power cut), in /tmp on LG (3 MB at most) */
+var FIND_MAX = 3000000, findSize = 0;
+function findFile() { return (global.APLTV_PLATFORM ? "/tmp" : SVC_DIR.replace(/\/[^\/]*$/, "")) + "/apltv-find.txt"; }
+function findPart(text, first, end, cb) {
+    var fs = require("fs"), f = findFile(), part = f + ".part", b = Buffer.from(String(text), "utf8");
+    if (first) findSize = 0;
+    findSize += b.length;
+    if (findSize > FIND_MAX) { fs.unlink(part, function () { cb(new Error("too big")); }); return; }
+    fs[first ? "writeFile" : "appendFile"](part, b, function (err) {
+        if (err || !end) { cb(err); return; }
+        fs.rename(part, f, cb);
+    });
+}
+
 function handler(req, res) {
     if (String(req.url).split("?")[0] !== "/ease") stopLater();      // (3.8.3) asked while memory is short: a helper nobody uses still stops
     var u = req.url || "/", path = u.split("?")[0], q = query(u), local = isLocal(req);
@@ -7004,7 +7087,7 @@ function handler(req, res) {
             var b = null;
             try { b = JSON.parse(body); } catch (e) {}
             if (!b || !/^https?:\/\//i.test(String(b.url || ""))) { send(res, 400, { error: "no url" }); return; }
-            tsStart(String(b.url), +b.max || 0, String(b.ua || "").slice(0, 200), /^https?:\/\//i.test(String(b.alt || "")) ? String(b.alt) : "", String(b.lang || "").slice(0, 120), !!b.raw, function (err, r) { if (err) send(res, 502, { error: err.message }); else send(res, 200, tsInfo(r)); });
+            tsStart(String(b.url), +b.max || 0, String(b.ua || "").slice(0, 200), /^https?:\/\//i.test(String(b.alt || "")) ? String(b.alt) : "", String(b.lang || "").slice(0, 120), !!b.raw, function (err, r) { if (err) send(res, 502, { error: err.message }); else send(res, 200, tsInfo(r)); }, !!b.usb, !!b.light);
         });
         return;
     }
@@ -7013,7 +7096,7 @@ function handler(req, res) {
     if (path === "/ts/hold" && req.method === "POST") {
         if (!tsMine(q.id)) { send(res, 404, { error: "none" }); return; }
         tsRec.hold = +q.t || 0;
-        if (+q.max > tsRec.max) tsRec.max = Math.min(TS_MAX_BYTES, +q.max);
+        if (!tsRec.usb && +q.max > tsRec.max) tsRec.max = Math.min(TS_MAX_BYTES, +q.max);
         tsNoted(tsRec);
         send(res, 200, tsInfo(tsRec));
         return;
@@ -7297,6 +7380,27 @@ function handler(req, res) {
         require("fs").readFile("/tmp/apltv-shelf.json", "utf8", function (err, txt) {
             if (err) { send(res, 404, { error: "no shelf yet" }); return; }
             try { shelf = JSON.parse(txt); send(res, 200, shelf); } catch (e) { send(res, 404, { error: "no shelf yet" }); }
+        });
+        return;
+    }
+    /* The rest of the link with APL Launcher (js/launcherlink.js, docs/launcher-link.md): "link", what plays, the
+       alerts and the profiles; "find", the names of the lists for the launcher's Search. Files the launcher reads itself,
+       so nothing here has to be awake for it. From this screen only, no address nor login in them. */
+    if (path === "/link" && req.method === "POST") {
+        if (!local) { send(res, 403, { error: "local only" }); return; }
+        readBody(req, 100000, function (body) {
+            var o = null;
+            try { o = JSON.parse(body); } catch (e) {}
+            if (!o || o.v !== 2 || body.length > 24000) { send(res, 400, { error: "bad link" }); return; }
+            require("fs").writeFile("/tmp/apltv-link.json", body, function (err) { send(res, err ? 500 : 200, err ? { error: err.code } : { ok: 1 }); });
+        });
+        return;
+    }
+    if (path === "/find" && req.method === "POST") {
+        if (!local) { send(res, 403, { error: "local only" }); return; }
+        readBody(req, 600000, function (body) {
+            if (body === null) { send(res, 400, { error: "bad part" }); return; }
+            findPart(body, q.n === "0", q.end === "1", function (err) { send(res, err ? 500 : 200, err ? { error: String(err.code || err.message) } : { ok: 1 }); });
         });
         return;
     }

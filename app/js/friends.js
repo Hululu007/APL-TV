@@ -502,6 +502,18 @@
             return l;
         },
         inviteFor: inviteFor, inviteChannel: inviteChannel, add: addDialog,
+        // js/launcherlink.js: the invitations waiting, for APL Launcher's alerts; join: one of them, opened from there
+        invites: function () { return ready() ? st.invites.filter(function (v) { return Date.now() - v.at < INVITE_MS - 30000 && !(TV.party.active() && TV.party.code() === v.party); }).map(function (v) { return { id: v.id, at: v.at, text: inviteText(v) }; }) : []; },
+        join: function (id) {
+            function go() {
+                var v = st.invites.filter(function (x) { return String(x.id) === String(id); })[0];
+                if (!v) return false;
+                if (cur && cur.kind === "invite" && cur.inv.id === v.id) hide();
+                joinInvite(v);
+                return true;
+            }
+            if (!go() && ready()) poll(false).then(function () { if (!go()) TV.toast(T("No party has this code (or it ended).")); });
+        },
         list: function () { return ready() ? st.friends.slice() : []; },              // (2.5) js/league.js: friends asked to a league
         // a profile deleted (js/ui.js): its card goes from the server, and from its friends' lists
         forget: function (id) { if (TV.account && TV.account.signedIn() && avail !== false) TV.account.call("/v1/friends/forget", { body: { pid: id } }).catch(function () {}); },

@@ -147,6 +147,14 @@
     /* What the <video> plays. On LG, a stream with several qualities (HLS, DASH) is told it may go up to
        4K and should start at the best quality (by default LG stops at 1080p and starts low). */
     var MIME = { m3u8: "application/vnd.apple.mpegurl", mpd: "application/dash+xml" };
+    /* (3.8.9) A stream with several qualities is asked for in its best one, so that a 4K channel starts in 4K. On a slow line
+       (512 Kb/s, 1 Mb/s) the first piece of that quality never comes whole: the picture froze after a second, and every new
+       try asked for the best one again. After such a stop it is opened in its lightest version, and the TV goes up by itself
+       as the line allows. When that one plays, the next streams start light too, for three hours */
+    var LINE_SLOW = 3 * 3600000, lineSlow = +TV.load("lineSlow", 0) || 0;
+    function lineIsSlow() { return Date.now() - lineSlow < LINE_SLOW; }
+    function startsLight(opts) { return !!(opts && opts._light) || lineIsSlow(); }
+    function severalOf(url, opts) { return !TV.ANDROID && !TV.MSE_PLAYER && (TV.WEBOS || TV.TIZEN) && !!(adaptiveKind(url) || (opts && opts._adaptive)); }
     function adaptiveKind(url) { return /\.mpd(\?|$)/i.test(url) ? "mpd" : (/\.m3u8(\?|$)|\/hls\/|format=m3u8/i.test(url) ? "m3u8" : ""); }
     /* (2.0) a computer (desktop/): Chromium plays MP4, WebM and many .mkv files itself; HLS goes through hls.js and a
        live MPEG-TS stream (most IPTV channels) through mpegts.js, loaded with the page (desktop/build.js) */
@@ -239,7 +247,7 @@
         }
         if (!TV.WEBOS || !kind) { v.src = url; return null; }
         var o = { option: {} };
-        o.option.adaptiveStreaming = { maxWidth: opts.small ? 1920 : 3840, maxHeight: opts.small ? 1080 : 2160, adaptiveResolution: true, seamlessPlay: true, bps: { start: opts.small ? 6000000 : 40000000 } };
+        o.option.adaptiveStreaming = { maxWidth: opts.small ? 1920 : 3840, maxHeight: opts.small ? 1080 : 2160, adaptiveResolution: true, seamlessPlay: true, bps: { start: startsLight(opts) ? 300000 : opts.small ? 6000000 : 40000000 } };
         if (opts.start && !opts.live) o.option.transmission = { playTime: { start: Math.floor(opts.start * 1000) } };
         var s = document.createElement("source");
         s.setAttribute("src", url);
@@ -883,6 +891,10 @@
         }
         var wait = list[attempts++];
         retrying = c;
+        if (c.opts && !c.opts._light && /^(no picture|spinner|start timeout)/.test(why) && severalOf(c.url, c.opts)) {
+            c.opts._light = true;
+            TV.log("too slow for its best quality: opened again in the lightest one");
+        }
         TV.log("reconnecting (" + why + "), attempt " + attempts + " in " + wait + " ms");
         emit("onReconnect", attempts);
         closeAv();
@@ -942,7 +954,13 @@
             }
             if (useAv) { var st = "NONE"; try { st = av.getState(); } catch (e) {} if (st !== "PLAYING") return; }
             else if (!video || video.paused || video.ended || video.seeking) return;
-            var limit = cur.opts.live ? 10000 : 20000;
+            var limit = cur.opts.live ? 10000 : 20000, plays = goodSince && Date.now() - goodSince;
+            // (3.8.9) frozen right after its first picture, in its best quality: the line, most of the time. 5 s are enough
+            if (!startsLight(cur.opts) && plays < 12000 && severalOf(cur.url, cur.opts)) limit = 5000;
+            if (cur.opts._light && !lineIsSlow() && plays > 20000 && Date.now() - tickAt < 3000) {
+                lineSlow = Date.now(); TV.save("lineSlow", lineSlow);
+                TV.log("a slow line: streams start in their lightest quality for three hours");
+            }
             if (Date.now() - tickAt > limit) {
                 /* (2.0) A movie at its very end whose player never said it ended (a Samsung M8, after Resume): it ended.
                    Opened again, it started over from the beginning, again and again */
@@ -1471,7 +1489,7 @@
             // A stream with several qualities (HLS, DASH): the best one from the start, never the lowest
             // (by default the TV starts low and can stay there: the picture looked compressed)
             if (opts._adaptive || /\.(m3u8|mpd)(\?|$)|\/hls\/|format=m3u8/i.test(url)) {
-                try { av.setStreamingProperty("ADAPTIVE_INFO", "STARTBITRATE=HIGHEST|SKIPBITRATE=LOWEST"); } catch (e) { TV.log("adaptive: " + e.message); }
+                try { av.setStreamingProperty("ADAPTIVE_INFO", "STARTBITRATE=" + (startsLight(opts) ? "LOWEST" : "HIGHEST") + "|SKIPBITRATE=LOWEST"); } catch (e) { TV.log("adaptive: " + e.message); }
             }
             // A cushion against small network hiccups: 3 s before starting, 8 s after a pause in the stream
             // (2.4, #139) a live channel that comes unevenly: the bigger one js/live.js chose for it (opts.buf)
@@ -2070,7 +2088,8 @@
     TV.player = {
         // (3.8.3, #246) an address for another player of the page (js/multiview.js): the helper's when this server wants the token on the pieces
         address: function (url) { var add = wantsAdd(url, true); return add && TV.helper && TV.helper.relay ? TV.helper.relay(url, "hls-" + fp(hostOf(url) + TV.vidUaFor(url)), TV.vidUaFor(url) ? { "User-Agent": TV.vidUaFor(url) } : {}).then(function (a) { return relayName(a, add); }, function () { return url; }) : null; },
-        stillCounted: stillCounted, known4k: knownUhd,
+        stillCounted: stillCounted, known4k: knownUhd, slowLine: lineIsSlow,
+        tvDrawsSubs: function () { return !useAv && lgOn >= 0; },
         hop: hop, looksHop: function (u) { return !!AV0 && (TV.TIZEN || TV.ANDROID) && looksHop(u); },          // (3.0) js/instant.js
         reopening: function () { return !!cur && (retrying === cur || (!started && !!cur.opts._ran)); },      // (3.8.2) cut while it played, being opened again
         movedAt: function () { return movedAt; },

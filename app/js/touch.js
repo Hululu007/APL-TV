@@ -597,12 +597,16 @@
         if (d.drag) { follow(d.drag, d.axis === "y" ? e.clientY : TV.along(e.clientX, d.drag.sc.el)); return; }
         if (d.slide) { edgeMove(d, TV.along(e.clientX)); return; }
         if (d.edgeScroll) { d.edgeScroll.el.scrollTop = d.edgeScroll.top - (e.clientY - d.y) / zoom(); return; }
-        if (d.moved) return;
+        if (d.moved && !d.unsure) return;
         // (iPhone 08/12) a finger moves a little while it taps: about 10 points, as iOS allows (7 before: taps taken for a
         // scroll did nothing)
         var dx = e.clientX - d.x, dy = e.clientY - d.y, lim = TV.POINTER ? 48 : d.mouse ? 12 : TV.PHONE ? 20 : 14;          // (a remote held in the air moves as its OK is pressed)
         if (Math.abs(dx) <= lim && Math.abs(dy) <= lim) return;
         d.moved = true; clearTimeout(holdTimer); unpress(d);
+        /* (3.8.9) the Guide's grid goes both ways, and a thumb starts a little down or up: the first 20 points took every
+           swipe to the side for a change of channel (issue 254). The way is decided after 50 */
+        d.unsure = !d.mouse && inGrid(d.target) && Math.abs(dx) < 50 && Math.abs(dy) < 50;
+        if (d.unsure) return;
         d.axis = Math.abs(dy) >= Math.abs(dx) ? "y" : "x";
         if (d.multi) return;
         if (d.edgeZone) {                                                                   // (2.1) the strip at the left edge
@@ -611,6 +615,7 @@
             return;
         }
         if (!d.mouse && d.axis === "x" && (TV.RTL ? innerWidth - d.x : d.x) < 30 && TV.along(dx) > 0) { d.edge = true; return; }   // in from the left edge: Back
+        if (d.axis === "x" && inGrid(d.target)) return;                             // (3.8.9) the hours, once let go: the rows scroll by themselves, but only up and down
         if (TV.NATIVE && natIn(d.target, d.axis)) { d.native = true; return; }      // (2.1) the phone scrolls it
         // (a mouse dragged with its button down, a Steam Deck's trackpad clicked and moved: the same as a finger)
         var sc = d.target && scrollerFor(d.target, d.axis);
@@ -619,6 +624,27 @@
     /* The tabs' own screens (Home, Live TV…): a swipe to the side changes tab. Anywhere else (a title's page, the
        player, a menu): it goes back, as a phone's back gesture, however light or strong */
     function onTabsScreen() { return TV.shell && TV.topNav && TV.topNav() === TV.shell.screen && !(TV.osd && TV.osd.isOpen()); }
+    /* (3.8.9, issue 254) The Guide's hours: a swipe to the side over the grid, one press per 110 points or so */
+    function hours(grid, item, dx) {
+        var n = TV.clamp(Math.round(Math.abs(dx) / 110), 1, 6);
+        bringFocus(item && grid.contains(item) ? item : grid.querySelector(".gcell.is-focused") || grid.querySelector(".gcell") || grid, function () { for (var i = 0; i < n; i++) tap(dx < 0 ? K.RIGHT : K.LEFT); });
+    }
+    /* A thumb starts a little down or up: the phone takes the finger for its own scroll of the rows and says no more
+       (pointercancel). The touch itself goes on: what it did in all says that it went to the side */
+    var side = null;
+    global.addEventListener("touchstart", function (e) {
+        var t = e.touches[0], grid = e.touches.length === 1 && inGrid(e.target);
+        side = grid ? { grid: grid, item: itemAt(t.clientX, t.clientY, e.target), x: t.clientX, y: t.clientY, lost: false } : null;
+    }, { capture: true, passive: true });
+    global.addEventListener("pointercancel", function (e) { if (side && e.isPrimary) side.lost = true; }, true);
+    global.addEventListener("touchend", function (e) {
+        var s = side, t = e.changedTouches[0];
+        side = null;
+        if (!s || !s.lost || !t || e.touches.length || !s.grid.isConnected) return;
+        var dx = t.clientX - s.x;
+        if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(t.clientY - s.y) * 1.5) hours(s.grid, s.item, dx);
+    }, true);
+    function inGrid(t) { return onTabsScreen() && t && t.closest ? t.closest("#v-guide .guide__grid") : null; }
     global.addEventListener("pointerup", function (e) {
         if (!down || !e.isPrimary) return;
         var d = down; down = null; clearTimeout(holdTimer); unpress(d);
@@ -633,6 +659,8 @@
         if (d.moved) {
             if (d.edge) { if (TV.along(dx) > 60 && Math.abs(dy) < 120) tap(K.BACK); return; }
             if (d.mouse) return;
+            var grid = inGrid(d.target);
+            if (d.unsure) d.axis = Math.abs(dy) >= Math.abs(dx) ? "y" : "x";
             if (d.axis === "x") {
                 if (Math.abs(dx) < 50) return;
                 // (3.6) a list that changes to the side itself (js/multiview.js): it was closed, as by a phone's back gesture
@@ -643,12 +671,9 @@
                 if (hb && hb.length > 1) { bringFocus(TV.along(dx) < 0 ? hb[hb.length - 1] : hb[0], function () { tap(dx < 0 ? K.RIGHT : K.LEFT); }); return; }
                 /* (iPhone 08/12) upright, the tab bar is under the thumb: a swipe to the side changes tab no more (in the
                    Guide and Sports it took you away while you meant to scroll); in the Guide it walks through the hours */
-                if (onTabsScreen() && TV.PORTRAIT) {
-                    if (d.item && d.item.closest && d.item.closest(".guide")) {
-                        var n = TV.clamp(Math.round(Math.abs(dx) / 110), 1, 6);
-                        bringFocus(d.item, function () { for (var i = 0; i < n; i++) tap(dx < 0 ? K.RIGHT : K.LEFT); });
-                    }
-                }
+                // (3.8.9) held sideways too: its grid is the widest there
+                if (grid) hours(grid, d.item, dx);
+                else if (onTabsScreen() && TV.PORTRAIT) return;
                 else if (onTabsScreen()) { if (TV.shell.step) TV.shell.step(TV.along(dx) < 0 ? 1 : -1, true); }
                 else if (TV.osd && TV.osd.isOpen() && TV.osd.leave && !(TV.topNav && TV.topNav() !== TV.osd.screenNav)) TV.osd.leave();
                 else tap(K.BACK);

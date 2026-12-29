@@ -26,7 +26,11 @@
     /* ---------- sources ---------- */
     // (3.0) a store's package has no debrid service: one the account brings from another screen is kept, never shown
     function notDebrid(s) { return !s || s.type !== "debrid"; }
-    function sources() { var l = TV.load("sources", []) || []; return TV.NO_TORRENTS ? l.filter(notDebrid) : l; }
+    /* (3.8.9) the Public Domain Movies' own name is a word of the interface: it follows the language ("Films libres de droit"
+       stayed in Settings once APL TV was in English). A name you gave stays */
+    var FREE_NAMES = /^(Public Domain Movies|Films libres de droit|Películas de dominio público|Filmy z domeny publicznej|Film di pubblico dominio|Filmes em domínio público|Gemeinfreie Filme|Telifsiz Filmler|أفلام الملكية العامة|Pel·lícules de domini públic|公有领域电影|公有領域電影)$/;
+    function freeName(l) { l.forEach(function (s) { if (s.type === "free" && FREE_NAMES.test(s.name)) s.name = T("Public Domain Movies"); }); return l; }
+    function sources() { var l = freeName(TV.load("sources", []) || []); return TV.NO_TORRENTS ? l.filter(notDebrid) : l; }
     /* Watched: 94 % of an episode; a movie in its last 10 minutes or past 90 % (#42: leaving a movie in its end credits,
        9 minutes long, kept it in Continue Watching) */
     function finished(pos, dur, movie) { return !!dur && (pos > dur * (movie ? 0.9 : 0.94) || (movie && dur > 40 * 60 && dur - pos <= 10 * 60)); }
@@ -1729,6 +1733,7 @@
         function saveHead() {
             var head = { id: id, v: c.v || 1, at: c.at, type: c.type, account: c.account || null, epgUrl: c.epgUrl || "", live: pack(c.live, "live", id), parts: 3, saved: saved };
             if (c.unfinished) head.unfinished = true;
+            if (c.lang) head.lang = c.lang;                  // (3.8.9) the free films: their titles' language (js/freefilms.js trim)
             if (c.liveAt) head.liveAt = c.liveAt;
             if (c.vodAt) head.vodAt = c.vodAt;
             if (c.addonCats) head.addonCats = true;          // (2.2, #106) a Stremio source's catalogs: read back at the next start
@@ -2992,6 +2997,9 @@
             keepTitle(titleById(info.item || id));
             en = info.ep ? epNums[(info.item || id) + "|" + info.ep] : null;
             if (en) { info.sn = en[0]; info.en = en[1]; }
+            // signed in: which of the account's screens it was watched on (it goes with the resume point: APL Launcher
+            // says "from your iPhone" on the TV). Nothing on what is over
+            if (!info.done && TV.account && TV.account.signedIn && TV.account.signedIn()) info.on = TV.account.device();
         }
         trimResumes(r);
         saveResume(r);
@@ -4424,6 +4432,7 @@
         isHidden: isHidden, words: wordsOn, setWords: setWords, wordCount: wordCount, setHidden: setHidden, kidsPick: kidsPick, setKidsPick: setKidsPick, kidsChosen: kidsChosen, preferVersion: preferVersion, setCatOff: setCatOff, setGroupOff: setGroupOff, setAllOff: setAllOff, groupLabel: groupLabel, editData: editData, renameChannel: renameChannel, setChannelLogo: setChannelLogo, applyPhoneEdit: applyPhoneEdit, offGroups: offGroups, offCats: offCats, hiddenList: hiddenList, unhide: unhide, isChanHidden: isChanHidden, setChanHidden: setChanHidden, hiddenChanList: hiddenChanList, unhideChan: unhideChan, versionKey: versionKey,
         buildThemes: buildThemes, checkTheme: checkTheme, themesOn: themesOn, catNameHidden: catNameHidden,
         searchMore: searchMore, cappedOf: cappedOf,           // (2.4.2) a playlist bigger than this device holds
+        foldedOf: folded,                                     // js/launcherlink.js: a name as Search reads it
         nextPage: nextPage,                                   // (3.6, #226) an addon's catalog, page after page
         itemsIn: itemsIn, versionsOf: versionsOf, playlistCopies: playlistCopies, copiesLater: copiesLater, manyTongues: manyTongues, ownCopy: ownCopy, reRank: function () { groupCache = {}; fire("hidden"); }, vodUrl: vodUrl, vodInfo: vodInfo, seriesInfo: seriesInfo, search: search,
         xApi: xApi, parseM3U: parseM3U, pack: pack, unpack: unpack, findTitles: findTitles, titleIndex: titleIndex, genreItems: genreItems, listLate: function (kind, gid) { return !!late["genre|" + kind + ":" + gid]; }, addVirtual: addVirtual, keepVirtual: keepVirtual,

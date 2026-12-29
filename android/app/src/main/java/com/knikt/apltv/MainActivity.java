@@ -137,6 +137,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        here = new java.lang.ref.WeakReference<>(this);
         // (3.0) development builds: each wait for the disk on the main thread is said in Android's log, with its length
         if (BuildConfigDebug.on(this)) android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites().penaltyLog().build());
         Crash.install(this);              // an error no code catches: written down for the next start (js/crash.js)
@@ -366,7 +367,9 @@ public class MainActivity extends Activity {
        opens APL TV with resume=<title> or channel=<channel> (js/app.js readRequest). Opened again while
        running: the page hears "appcontrol", as on Samsung. */
     // (2.0) profile, profileName, profileColor: APL Launcher's profile in use (js/app.js launcherProfile)
-    private static final String[] REQUEST_KEYS = { "resume", "title", "channel", "tab", "search", "play", "profile", "profileName", "profileColor", "profileKid", "action" };
+    private static final String[] REQUEST_KEYS = { "resume", "title", "channel", "tab", "search", "play", "profile", "profileName", "profileColor", "profileKid", "action",
+        "do", "episode", "match", "party", "alert", "launcher" };       // docs/launcher-link.md
+    private static final int LAUNCHER_MAX = 8000;
     private boolean takeRequest(Intent i) {
         if (i == null || i.getExtras() == null) return false;
         JSONObject o = new JSONObject();
@@ -378,11 +381,20 @@ public class MainActivity extends Activity {
             }
             for (String k : REQUEST_KEYS) {
                 String v = i.getStringExtra(k);
-                if (v != null && v.length() > 0 && v.length() <= 120) o.put(k, v);
+                if (v != null && v.length() > 0 && v.length() <= ("launcher".equals(k) ? LAUNCHER_MAX : 120)) o.put(k, v);
             }
         } catch (Exception e) { return false; }
         if (o.length() == 0) return false;
         request = o.toString();
+        return true;
+    }
+    /* A word from APL Launcher's Control Center, over APL TV (ShelfProvider.java call, which checks who asks and what):
+       false when APL TV is not there */
+    private static volatile java.lang.ref.WeakReference<MainActivity> here = null;
+    static boolean launcherSays(String word) {
+        final MainActivity a = here == null ? null : here.get();
+        if (a == null || a.isFinishing() || a.isDestroyed()) return false;
+        a.runOnUiThread(() -> { if (a.web != null) a.web.evaluateJavascript("window.TV&&TV.launcherLink&&TV.launcherLink.act('" + word + "')", null); });
         return true;
     }
     @Override
@@ -766,6 +778,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void notifyAsk() { runOnUiThread(() -> Notify.ask(MainActivity.this)); }
         // APL Launcher's Top Shelf (ShelfProvider.java); (2.3) and Android's own Home and widget (HomeScreen.java)
         @JavascriptInterface public void shelf(String json) { ShelfProvider.write(MainActivity.this, json); HomeScreen.push(MainActivity.this, json, away); }
+        // the rest of the link with APL Launcher (js/launcherlink.js): what plays, the alerts; the names for its Search
+        @JavascriptInterface public void shelfOut(String json) { ShelfProvider.writeOut(MainActivity.this, json); }
+        @JavascriptInterface public void link(String json) { ShelfProvider.writeLink(MainActivity.this, json); }
+        @JavascriptInterface public boolean findPart(String text, boolean first, boolean end) { return ShelfProvider.findPart(MainActivity.this, text, first, end); }
         /* (2.3) whether the TV's Home can show Play Next and the APL TV channel (Settings > Privacy) */
         @JavascriptInterface public boolean homeScreen() { return HomeScreen.supported(MainActivity.this); }
         @JavascriptInterface public void editing(boolean on) {

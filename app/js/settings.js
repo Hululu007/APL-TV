@@ -99,7 +99,7 @@
               has: ["Cinema Passport", "Your Year", "My Tickets"] },
             { id: "live", label: T("Live TV"), icon: "tv", desc: TV.NO_HELPER ? T("The order and the names of the channels, the preview, the stream's format.") : T("The order and the names of the channels, the preview, pausing live TV, the stream's format."),
               has: ["Categories in Live TV", "Channels in Live TV", "Channel Numbers", "Automatic Preview", "Keep Playing in the Channel List", "Up Arrow: Next Channel", "Keep the Channel in the Guide", "Sort the Categories", "Tidy the Names", "Group HD, FHD and 4K", "Channel Order", "Stop Live TV When Idle",
-                    "Pause Live TV (Timeshift)", "Automatic Timeshift", "Live Stream Format", "Live Buffer"] },
+                    "Pause Live TV (Timeshift)", "Automatic Timeshift", "Keep the Pause on a USB Drive", "Live Stream Format", "Live Buffer"] },
             { id: "trailers", label: T("Trailers"), icon: "film", desc: T("The trailer behind a movie or a series: when it starts, its sound, the whole screen."),
               has: ["Trailers on Home", "Trailers in APL TV", "Trailer Previews", "Preview Delay", "Preview Sound", "Full-Screen Trailers"] },
             { id: "sports", label: T("Sports"), icon: "star", desc: T("Your sports channels and competitions, the scores, the reminders."),
@@ -152,7 +152,8 @@
         ].concat((TV.family && TV.family.kidRow()) || [], TV.passport ? [TV.passport.row()] : [], TV.year ? [TV.year.row()] : [],
             TV.family && TV.family.grown ? [{ label: T("All Settings"), acc: "chevron", icon: "lock", desc: T("Every setting, as on a grown-up's profile. It asks for the grown-up's code."), run: openAll }] : []) };       // (2.5) js/family.js, js/passport.js
     }
-    function whenLabel(t) { return new Date(t).toLocaleString(TV.locale, { weekday: "short", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }); }
+    /* (3.8.9) the hour as the clock at the top shows it ("01:42 PM" was beside a clock at 14:17) */
+    function whenLabel(t) { var d = new Date(t); return d.toLocaleDateString(TV.locale, { weekday: "short", day: "numeric", month: "short" }) + " " + TV.hhmm(d); }
     function mainPage() {
         if (asKid) return kidPage();
         var rows = [];
@@ -369,6 +370,8 @@
         if (TV.HELPED) rows.push(toggleRow(T("Pause Live TV (Timeshift)"), "timeshift", T("Pause a channel and go back in it (◀ ▶ 10 s): APL TV keeps it from the moment you pause, up to an hour. Play/Pause or the first button of the bar pauses, Stop goes back to live.")));
         // (2.4.7, Reddit) js/osd.js tsAuto
         if (TV.HELPED && !TV.IOS && TV.pref("timeshift") !== false) rows.push(toggleRow(T("Automatic Timeshift"), "autoTimeshift", T("Every channel you open full screen is kept from its first second: ◀ goes back in it without pausing first, a few minutes on a TV. Channels take a little longer to start, and it uses this screen's memory.")));
+        // (3.8.9, #248) app/service/service.js tsUsbDir
+        if ((TV.TIZEN || TV.WEBOS) && TV.HELPED && TV.pref("timeshift") !== false) rows.push(toggleRow(T("Keep the Pause on a USB Drive"), "tsUsb", T("For long pauses, in 4K above all: a paused channel is kept on the drive your recordings go to, up to an hour. With no drive plugged in, this screen's memory is used as before.")));
         // (Supporter) js/ownchannels.js: your movies and series as channels
         if (TV.own) rows.push({ label: T("Your Channels"), value: TV.pref("ownHide") ? T("Hidden") : String(TV.own.count()), acc: "chevron", icon: TV.supporter() ? "tv" : "lock",
             desc: ownDesc(T("Your movies and series as TV channels: you open one and something is already playing. Make your own, rename, hide or delete them.")), run: function () { TV.own.manage(function () { redraw(); }); } });
@@ -424,6 +427,7 @@
         // (3.8.2, #223) js/vod.js layCol. The column has your provider's categories in any case
         if (TV.catCol.can()) rows.push(choiceRow(T("Layout of Movies and Series"), "vodCatsPlace", [["top", T("Row at the Top")], ["left", T("Column on the Left")]],
             T("Column on the left: every category in sight beside the posters; Left or Back goes to it.")));
+        if (TV.catCol.on("vodCatsPlace") && !TV.TOUCH) rows.push(toggleRow(T("Hide the Column on the Posters"), "vodColHide", T("The posters take the whole screen. Left on the first one of a row brings the categories back.")));          // (3.8.9, #84)
         if (TV.catCol.on("vodCatsPlace")) rows.push(choiceRow(T("Categories in Movies and Series"), "vodCatMode", [["both", T("Both")], ["provider", T("Provider's")]]));
         else rows.push(choiceRow(T("Categories in Movies and Series"), "vodCatMode", [["apl", T("APL TV's")], ["provider", T("Provider's")], ["both", T("Both")]],
             T("The row at the top of Movies and Series: APL TV's (New, Top 100, genres…), your provider's own categories in their order, or both.")));
@@ -538,6 +542,10 @@
                 // LG: the screen itself turned off after 5 minutes without the remote while nothing plays (#49)
                 run: function () { choose(T("Screen Protection (OLED)"), "screenSaver", [["auto", T("Automatic")], ["on", T("On")], ["off", T("Off")]].concat(TV.WEBOS ? [["screenoff", T("Turn the Screen Off")]] : [])); } });
         }
+        // APL Launcher opened APL TV on this screen (js/launcherlink.js): its language, its clock and Reduce Motion
+        if (TV.launcherLink && TV.launcherLink.seen()) rows.push({ label: T("Follow APL Launcher"), value: TV.launcherLink.following() ? T("On") : T("Off"),
+            desc: T("The same language, the same clock and the same Reduce Motion as the home screen of this TV. Yours are kept, and come back when it is off."),
+            run: function () { TV.launcherLink.follow(!TV.launcherLink.following()); redraw(); } });
         rows.push({ label: T("Time Format"), value: TV.pref("timeFormat") === "12" ? "12 h" : "24 h", desc: ownDesc(T("How the time is written everywhere in APL TV.")), run: function () { TV.setPref("timeFormat", TV.pref("timeFormat") === "12" ? "24" : "12"); redraw(); } });
         /* (2.4.9, Reddit) some TVs give their apps a time an hour off their own clock (js/clock.js corrects the ones it is
            sure of): the right one chosen here, for the clock, the guide and the days. Each choice says the time it makes */
@@ -774,6 +782,14 @@
             run: function () { TV.supportCard(); } });
         rows.push({ label: "APL TV", value: T("Version {v}", { v: TV.VERSION }) + (TV.updater && TV.updater.runsBeta() ? " " + T("Beta") : "") + (TV.ANDROID ? (phoneLook() ? "\n" : " · ") + T("Package {v}", { v: apkVersion() || T("older than 1.0.15") }) : ""), two: true,   // (3.4) a phone: on two lines, the package's number was cut
                     desc: T("Created by Knikt (Gero Corp.)") + "\n" + T("A player for your own playlists. APL TV comes with no channels.") });
+        // the same maker's home screen, said here only, and only on a TV it never opened APL TV on
+        if (TV.launcherLink && TV.launcherLink.can() && !TV.launcherLink.known() && !TV.STORE && !TV.TOUCH && !TV.DESKTOP) rows.push({ label: "APL Launcher", value: T("Not Installed"), acc: "chevron", icon: "tv",
+            desc: T("A home screen for this TV, free, by the maker of APL TV. With it, your channels and what you were watching are on the home, and its Search finds what is in APL TV."), run: function () {
+                var box = el("div", "alert__qr");
+                box.appendChild(TV.qr.canvas("https://aplsuite.com", 360));
+                box.appendChild(el("div", "alert__qrurl", esc("aplsuite.com")));
+                TV.alert({ title: "APL Launcher", message: T("How to install it: scan the code with your phone's camera."), node: box, buttons: [{ label: T("Close") }] });
+            } });
         // (2.5.8) asked by the TV stores: the policy reached from the app itself
         rows.push({ label: T("Privacy Policy"), acc: "chevron", icon: "lock", desc: T("What APL TV does with your data. In short: your playlists stay on your screens unless you choose to sync them, encrypted. No ads and no tracking."), run: function () {
             var link = "https://aplsuite.com/privacy", box = el("div", "alert__qr"), buttons = [];
@@ -796,7 +812,7 @@
     function ago(t) {
         if (!t) return T("Never");
         var m = Math.round((Date.now() - t) / 60000);
-        return m < 1 ? T("Just now") : m < 60 ? T("{n} min ago", { n: m }) : new Date(t).toLocaleString(TV.locale, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+        return m < 1 ? T("Just now") : m < 60 ? T("{n} min ago", { n: m }) : new Date(t).toLocaleDateString(TV.locale, { weekday: "short" }) + " " + TV.hhmm(new Date(t));
     }
     function syncedLabel() {
         var A = TV.account, t = A.lastSync(), m = Math.round((Date.now() - t) / 60000);

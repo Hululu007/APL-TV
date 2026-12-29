@@ -307,8 +307,13 @@
             if (colMade) colMade.show(on);
             if (on !== !!col) dirty = true;
             col = on ? colMade : null;
-            root.classList.toggle("has-col", on);
+            // (3.8.9, #84) put away while you are on the posters, which have the whole width; it comes back at their left, and moves them aside
+            var t = on && !TV.TOUCH && !TV.PORTRAIT && !!TV.pref("vodColHide");
+            if (t !== tuck) { tuck = t; dirty = true; }
+            root.classList.toggle("has-col", on && !tuck);
+            root.classList.toggle("has-coltuck", tuck);
         }
+        var tuck = false;
         var ICONS = { sort: "sort", filter: "quality", genres: "list", all: "grid", recent: "sparkles", top: "bars", mylist: "star", calendar: "calendar", watched: "history", surprise: "shuffle", universes: "globe" };
         function fillCol() {
             var out = [{ id: "find", name: T("Search"), icon: "search", act: true }], prov = provChips(true), several = TV.live.severalLists(prov), last = "";
@@ -497,7 +502,7 @@
         function surprise() { surpriseIn(grid.items.length ? grid.items : D.itemsIn(key, "recent")); }
         function paintChips() {
             var here = zone === "chips" && TV.shell.focusOn() === "view";
-            if (col) { col.focus(here); paintInfo(); return; }
+            if (col) { col.focus(here); root.classList.toggle("is-colin", tuck && here); paintInfo(); return; }
             if (lensEl) lensEl.classList.toggle("is-focused", lens && here);
             chipEls.forEach(function (e, i) {
                 if (i === chipIndex && !lens && here) TV.grow(e);
@@ -585,7 +590,7 @@
             if (TV.pref(key + "HideWatched") && id !== "watched" && id !== "mylist" && !isCal) items = items.filter(function (x) { return !D.watched(x); });
             if (filterOn() && !isCal) items = items.filter(fits);
             // (2.4.2) the columns and the covers' size (fitGrid, above)
-            if (fitGrid(grid, gridClip, !!col)) keep = false;
+            if (fitGrid(grid, gridClip, !!col && !tuck)) keep = false;
             if (keep) grid.update(items); else grid.set(items, 0);
             if (!keep && !isCal) rateSoon(key, items, id, function () { return visible && catId === id; }, function () { load(id, true); });
             grid.setActive(zone === "grid" && TV.shell.focusOn() === "view");

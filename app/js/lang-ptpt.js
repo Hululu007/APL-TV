@@ -1808,5 +1808,17 @@ window.TV_LANG_PTPT = {
     "“{name}” is ready in My Cloud": "“{name}” está pronto na Minha nuvem",
     "Off: your addons are asked only when you open or play a title. On: up to 40 titles a day are checked ahead, and the ones your addons don't have leave the lists.": "Desativado: os seus complementos só são consultados quando abre ou reproduz um título. Ativado: até 40 títulos por dia são verificados antes, e os que os seus complementos não têm saem das listas.",
     "A cabin in orbit: your film in its window, the Earth by night behind your movies.": "Uma cabine em órbita: o seu filme na janela dela, a Terra à noite atrás dos seus filmes.",
-    "The channel's name next to its logo in the TV Guide. Off: a larger logo and the number only; a channel without a logo keeps its name.": "O nome do canal ao lado do logótipo no guia de TV. Desativado: só um logótipo maior e o número; um canal sem logótipo mantém o nome."
+    "The channel's name next to its logo in the TV Guide. Off: a larger logo and the number only; a channel without a logo keeps its name.": "O nome do canal ao lado do logótipo no guia de TV. Desativado: só um logótipo maior e o número; um canal sem logótipo mantém o nome.",
+    "Keep the Pause on a USB Drive": "Guardar a pausa numa unidade USB",
+    "For long pauses, in 4K above all: a paused channel is kept on the drive your recordings go to, up to an hour. With no drive plugged in, this screen's memory is used as before.": "Para pausas longas, sobretudo em 4K: o canal em pausa fica na unidade das suas gravações, até uma hora. Sem nenhuma unidade ligada, a memória deste ecrã é usada como antes.",
+    "Hide the Column on the Posters": "Ocultar a coluna nos cartazes",
+    "The posters take the whole screen. Left on the first one of a row brings the categories back.": "Os cartazes ocupam o ecrã todo. Esquerda no primeiro de uma fila traz as categorias de volta.",
+    "APL TV follows APL Launcher": "O APL TV segue o APL Launcher",
+    "APL TV has its own look again": "O APL TV voltou ao seu próprio aspeto",
+    "Follow APL Launcher?": "Seguir o APL Launcher?",
+    "APL TV can use the same language, the same clock and the same Reduce Motion as the home screen of this TV. You can change it in Settings > Display.": "O APL TV pode usar o mesmo idioma, o mesmo relógio e a mesma definição Reduzir movimento do ecrã principal desta TV. Podes mudar em Definições > Ecrã.",
+    "Follow APL Launcher": "Seguir o APL Launcher",
+    "The same language, the same clock and the same Reduce Motion as the home screen of this TV. Yours are kept, and come back when it is off.": "O mesmo idioma, o mesmo relógio e a mesma definição Reduzir movimento do ecrã principal desta TV. Os teus ficam guardados e voltam quando for desativado.",
+    "A home screen for this TV, free, by the maker of APL TV. With it, your channels and what you were watching are on the home, and its Search finds what is in APL TV.": "Um ecrã principal para esta TV, grátis, do criador do APL TV. Com ele, os teus canais e o que estavas a ver ficam no início, e a sua pesquisa encontra o que está no APL TV.",
+    "How to install it: scan the code with your phone's camera.": "Para instalar: leia o código com a câmara do telemóvel."
 };

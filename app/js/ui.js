@@ -128,7 +128,8 @@
         this.inner.innerHTML = "";
         this.rows = {}; this.marked = -1;
         this.inner.style.height = (this.top + this.items.length * this.rowH) + "px";
-        this.scroll = Math.max(0, this.top + this.index * this.rowH - this.viewH / 3);
+        // (3.8.9) never past the end of the list: opened near the last channels, it was half empty under them
+        this.scroll = Math.max(0, Math.min(this.top + this.index * this.rowH - this.viewH / 3, this.top + (this.items.length + 1.2) * this.rowH - this.viewH));
         if (this.nat) { this.clip.scrollTop = this.scroll; this.scroll = this.clip.scrollTop; }
         this.draw();
     };
@@ -1158,16 +1159,23 @@
             else ask(ch, p, k);
         } };
     };
+    /* (3.8.9) a channel with no logo: its name in the tile, smaller when it is long (it was cut at the top and the bottom) */
+    function nameTile(node, name) {
+        name = String(name || "").trim();
+        var words = name.split(/\s+/), wide = words.some(function (w) { return w.length > 8; });
+        node.textContent = "";
+        node.appendChild(el("span", "lname" + (name.length > 12 || words.length > 2 || wide ? " lname--s" : "") + (words.some(function (w) { return w.length > 12; }) ? " lname--xs" : ""), TV.esc(name)));
+    }
     TV.logoBox = function (node, ch) {
         node.textContent = "";
         node.style.backgroundImage = "";
         var u = ch.logo, mine = node._logoOf = {};
         node.classList.remove("is-ink");
         if (u && logoOk[u]) { node.style.backgroundImage = TV.cssUrl(realLogo(u)); inkLook(node, realLogo(u)); return; }
-        if (!u || logoBad[u]) node.textContent = ch.name;         // the name meanwhile (the guide's logo may follow)
+        if (!u || logoBad[u]) nameTile(node, ch.name);         // the name meanwhile (the guide's logo may follow)
         chanLogo(ch, function (a) {
             if (node._logoOf !== mine) return;                    // the box shows another channel by now
-            if (a) { node.textContent = ""; node.style.backgroundImage = TV.cssUrl(a); inkLook(node, a); } else node.textContent = ch.name;
+            if (a) { node.textContent = ""; node.style.backgroundImage = TV.cssUrl(a); inkLook(node, a); } else nameTile(node, ch.name);
         });
     };
     /* (2.5) A logo drawn in black only (A&E, Adult Swim, Magnolia) could not be seen on the dark tiles: shown in white (css

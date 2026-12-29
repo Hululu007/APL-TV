@@ -666,7 +666,20 @@
        kept when it goes back to every playlist (unused then, back with its playlists) */
     var OWN_CATS = { hiddenCats: 1, hiddenGroups: 1, catOrder: 1, pinnedCats: 1 }, ownCopy = {};
     function ownCats(k) { if (!pprefs || !OWN_CATS[k]) return false; var p = cur(); return !!(p && (p.own || (p.srcs && p.srcs.length))); }
+    /* Follow APL Launcher (js/launcherlink.js): the launcher's language, clock and Reduce Motion lie over the person's own
+       settings, on this screen only (never synced, nothing of theirs is written over). One of them changed here by hand:
+       that one is no longer followed (off). null: not followed */
+    var FOLLOW = { language: 1, timeFormat: 1, reduceMotion: 1 }, look = TV.load("followLook", null);
+    TV.followLook = function (o) {
+        var was = {}, off = (o && look && look.off) || {};
+        Object.keys(FOLLOW).forEach(function (k) { was[k] = TV.pref(k); });
+        look = o ? { off: off } : null;
+        if (o) Object.keys(FOLLOW).forEach(function (k) { if (o[k] !== undefined && !off[k]) look[k] = o[k]; });
+        if (o) TV.save("followLook", look); else TV.drop("followLook");
+        Object.keys(FOLLOW).forEach(function (k) { var v = TV.pref(k); if (v !== was[k]) prefListeners.forEach(function (fn) { try { fn(k, v); } catch (e) {} }); });
+    };
     TV.pref = function (k) {
+        if (look && FOLLOW[k] && look[k] !== undefined) return look[k];
         if (kidNow && k === "showAdult") return false;
         // (2.4, #114) a kids profile can't open Settings: its Sports tab is the grown-ups' choice, on its page (Settings >
         // Profiles), off until they turn it on
@@ -697,6 +710,7 @@
         });
     }
     TV.setPref = function (k, v) {
+        if (look && FOLLOW[k] && look[k] !== undefined) { delete look[k]; (look.off = look.off || {})[k] = 1; TV.save("followLook", look); }
         if (kidNow && k === "sportsTab") TV.profiles.update(profileId, { sports: v ? true : null });       // (2.4, #114) Settings opened with a grown-up's code
         else if (kidNow && k === "podcastsTab") TV.profiles.update(profileId, { pods: !!v });               // (3.1, #212)
         else if (pprefs && (PER_PREF[k] || ownCats(k))) { pprefs[k] = v; TV.save("prefs@" + profileId, pprefs); }
@@ -754,7 +768,8 @@
             l.push(p); TV.save("profiles", l);
             return p;
         },
-        update: function (id, fields) { var l = plist(); l.forEach(function (p) { if (p.id === id) Object.keys(fields).forEach(function (k) { if (fields[k] === null) delete p[k]; else p[k] = fields[k]; }); }); TV.save("profiles", l); if (id === profileId) kidNow = !!cur().kid; },
+        // t: when its name, color, picture or age last changed (js/launcherlink.js: the latest wins, here or in APL Launcher)
+        update: function (id, fields) { var l = plist(); if (fields.t === undefined && ["name", "color", "pic", "kid"].some(function (k) { return fields[k] !== undefined; })) fields.t = Date.now(); l.forEach(function (p) { if (p.id === id) Object.keys(fields).forEach(function (k) { if (fields[k] === null) delete p[k]; else p[k] = fields[k]; }); }); TV.save("profiles", l); if (id === profileId) kidNow = !!cur().kid; },
         remove: function (id) {
             if (id === "main") return false;
             TV.save("profiles", plist().filter(function (p) { return p.id !== id; }));

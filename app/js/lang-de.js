@@ -3455,6 +3455,10 @@ window.TV_LANG_DE = {
     "A 1930s movie palace: your film on its screen, between velvet curtains.": "Ein Filmpalast der 1930er: dein Film auf seiner Leinwand, zwischen Samtvorhängen.",
     "Space Station": "Raumstation",
     "3D Themes": "3D-Designs",
+    "Hide the Column on the Posters": "Spalte bei den Postern ausblenden",
+    "The posters take the whole screen. Left on the first one of a row brings the categories back.": "Die Poster nutzen den ganzen Bildschirm. Links auf dem ersten einer Reihe holt die Kategorien zurück.",
+    "Keep the Pause on a USB Drive": "Pause auf USB-Laufwerk speichern",
+    "For long pauses, in 4K above all: a paused channel is kept on the drive your recordings go to, up to an hour. With no drive plugged in, this screen's memory is used as before.": "Für lange Pausen, vor allem in 4K: Ein pausierter Sender wird auf dem Laufwerk Ihrer Aufnahmen gespeichert, bis zu einer Stunde. Ohne angeschlossenes Laufwerk wird wie bisher der Speicher dieses Geräts verwendet.",
     "Title Page Buttons": "Tasten auf der Titelseite",
     "On the page of a movie or a series: round buttons with their sign, all on one line, or their names in full.": "Auf der Seite eines Films oder einer Serie: runde Tasten mit ihrem Symbol, alle in einer Zeile, oder ihre vollen Namen.",
     "A part of APL TV on this TV is still from before 2.0 and can't update itself: the new movies and series of your playlist no longer arrive. Install APL TV once again the way you first installed it (APL Launcher Setup, Apps2Samsung, or its .ipk on LG). Your playlists and settings stay. After that, it updates itself.": "Ein Teil von APL TV auf diesem Fernseher stammt noch aus der Zeit vor 2.0 und kann sich nicht selbst aktualisieren: Die neuen Filme und Serien deiner Playlist kommen nicht mehr an. Installiere APL TV noch einmal so wie beim ersten Mal (APL Launcher Setup, Apps2Samsung oder die .ipk bei LG). Deine Playlists und Einstellungen bleiben. Danach aktualisiert es sich selbst.",
@@ -3980,5 +3984,13 @@ window.TV_LANG_DE = {
     "{name} Tab": "{name}-Tab",
     "The tab of your media server in the top bar. Off: it goes away; its movies and series stay on Home, in Movies and in Series.": "Der Tab deines Medienservers in der oberen Leiste. Aus: Er verschwindet; seine Filme und Serien bleiben auf der Startseite sowie unter Filme und Serien.",
     "Channel Names in the Guide": "Sendernamen im Programm",
-    "The channel's name next to its logo in the TV Guide. Off: a larger logo and the number only; a channel without a logo keeps its name.": "Der Name des Senders neben seinem Logo im TV-Programm. Aus: nur ein größeres Logo und die Nummer; ein Sender ohne Logo behält seinen Namen."
+    "The channel's name next to its logo in the TV Guide. Off: a larger logo and the number only; a channel without a logo keeps its name.": "Der Name des Senders neben seinem Logo im TV-Programm. Aus: nur ein größeres Logo und die Nummer; ein Sender ohne Logo behält seinen Namen.",
+    "APL TV follows APL Launcher": "APL TV folgt APL Launcher",
+    "APL TV has its own look again": "APL TV hat wieder sein eigenes Aussehen",
+    "Follow APL Launcher?": "APL Launcher folgen?",
+    "APL TV can use the same language, the same clock and the same Reduce Motion as the home screen of this TV. You can change it in Settings > Display.": "APL TV kann dieselbe Sprache, dieselbe Uhr und dieselbe Einstellung Animationen reduzieren wie der Startbildschirm dieses Fernsehers verwenden. Ändern kannst du es unter Einstellungen > Anzeige.",
+    "Follow APL Launcher": "APL Launcher folgen",
+    "The same language, the same clock and the same Reduce Motion as the home screen of this TV. Yours are kept, and come back when it is off.": "Dieselbe Sprache, dieselbe Uhr und dieselbe Einstellung Animationen reduzieren wie der Startbildschirm dieses Fernsehers. Deine bleiben gespeichert und kommen zurück, wenn es aus ist.",
+    "A home screen for this TV, free, by the maker of APL TV. With it, your channels and what you were watching are on the home, and its Search finds what is in APL TV.": "Ein kostenloser Startbildschirm für diesen Fernseher, vom Macher von APL TV. Damit sind deine Sender und was du gerade geschaut hast auf dem Startbildschirm, und seine Suche findet, was in APL TV ist.",
+    "How to install it: scan the code with your phone's camera.": "So installierst du ihn: Scanne den Code mit der Kamera deines Telefons."
 };

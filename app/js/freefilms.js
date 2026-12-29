@@ -49,7 +49,9 @@
     /* A catalog saved by a version whose list was longer (js/data.js readVod): the other films go at once, and the list is
        read again soon after the start (at: 0) */
     function trim(c) {
-        if (!TV.STORE || !c || !c.movies || !c.movies.items) return c;
+        if (!c || !c.movies || !c.movies.items) return c;
+        if (c.lang !== TV.lang) c.at = 0;                      // (3.8.9) its titles and texts were read in another language: read again
+        if (!TV.STORE) return c;
         var had = c.movies.items.length, left = {};
         c.movies.items = c.movies.items.filter(function (it) { var ok = kept(String(it.id).split("|m")[1]); if (ok) left[it.cat] = 1; return ok; });
         if (c.movies.items.length < had) { c.movies.cats = c.movies.cats.filter(function (k) { return left[k.id]; }); c.at = 0; }
@@ -63,6 +65,7 @@
             var F = {};
             j.fields.forEach(function (f, i) { F[f] = i; });
             var lang = TV.lang, cats = {}, order = [];
+            out.lang = lang;
             function cat(k) {
                 if (!cats[k]) { cats[k] = { id: src.id + ":" + k, name: catName(k), raw: catName(k), tag: "", lang: "", adult: false, kind: "movie", count: 0 }; order.push(k); }
                 return cats[k];

@@ -102,8 +102,8 @@
         if (TV.chNum(c)) r.appendChild(el("div", "crow__num", TV.chNum(c)));
         r.appendChild(logo);
         var txt = el("div", "crow__txt");
-        txt.innerHTML = "<div class='crow__name'>" + esc(c.name) + "</div><div class='crow__prog'>" + (cur ? esc(cur[2]) : "&nbsp;") + "</div>" +
-            (cur ? "<div class='bar crow__bar'><i style='width:" + Math.round(TV.epg.progress(cur) * 100) + "%'></i></div>" : "");
+        txt.innerHTML = "<div class='crow__name'><span class='crow__nm'>" + esc(c.name) + "</span></div>" +             // (3.8.9) no program known: the name alone, in the middle of its line
+            (cur ? "<div class='crow__prog'>" + esc(cur[2]) + "</div><div class='bar crow__bar'><i style='width:" + Math.round(TV.epg.progress(cur) * 100) + "%'></i></div>" : "");
         r.appendChild(txt);
         if (ch && c.id === ch.id) r.appendChild(el("div", "crow__fav", TV.icon("speaker", 26)));
         return r;
@@ -257,7 +257,7 @@
         document.body.classList.add("is-fullscreen");
         errBox.classList.remove("is-on");
         subsBox.innerHTML = "";
-        nextEl.classList.remove("is-on");
+        nextCard(false);
         skipEl.classList.remove("is-on");
         stayAt = "";
         tickClock(); tickStay(); clearInterval(clockTimer);
@@ -450,7 +450,7 @@
     function ownSound() {
         var tr = TV.player.tracks(), audio = tr.filter(function (t) { return t.type === "AUDIO"; });
         if (!audio.length) return null;
-        var subs = tr.filter(function (t) { return t.type === "TEXT"; }), wants = [TV.lang, wantLang(TV.pref("audioLang")), wantLang(TV.pref("audioLang2"))], got = pickSound(audio);
+        var subs = tr.filter(function (t) { return t.type === "TEXT"; }), wants = [TV.lang, wantLang(TV.pref("audioLang"))], got = pickSound(audio);          // (3.8.9, #249: not the Second Audio Language, which every title in French passed)
         TV.log("own channel: sounds " + audio.map(function (a) { return a.lang || "?"; }).join(",") + ", " + ((got && got.lang) || "?") + " plays");
         return { langs: audio.map(function (a) { return LANG_NAMES[norm(a.lang)] ? norm(a.lang) : ""; }), subs: subs.map(function (s) { return norm(s.lang); }),
                  yours: audio.some(function (a) { return wants.indexOf(norm(a.lang)) >= 0; }) };
@@ -525,6 +525,8 @@
     function sampleSub() {
         if (!root) build();
         applySubStyle();
+        // (3.8.9) an LG draws the video's own subtitles itself, already in the new style: the sample was written over them
+        if (TV.player.tvDrawsSubs && TV.player.tvDrawsSubs()) return;
         showSub({ text: T("This is how subtitles look."), dur: 4000 });
     }
 
@@ -1866,7 +1868,7 @@
     function tsPause() {
         if (!tsOn() || !ch) return false;
         if (tsh) {
-            if (tsh.busy) return true;
+            if (tsh.busy) { if (tsh.paused) tsResume(); return true; }
             if (tsh.paused) { tsResume(); return true; }
             tsh.at = tsNow(); tsh.paused = true; tsh.pausedAt = Date.now(); tsh.edge = false;
             TV.helper.tsHold(tsh.id, tsh.at, tsPauseMax());
@@ -1885,7 +1887,7 @@
         function started(info) {
             if (tsh !== my) { TV.helper.tsStop(); return; }
             if (tsHelperOld(from, info)) { TV.helper.tsStop(); tsHold(c, "HLS, older helper", tries > 0); return; }
-            my.id = info.id; my.from = info.from || t0;
+            my.id = info.id; my.from = info.from || t0; my.gone = true;
             TV.helper.tsHold(my.id, my.from);
             tsPlayFrom(t0, true);                          // the first moment kept, paused
         }
@@ -1902,7 +1904,7 @@
             // some count a viewer for seconds after the last one left
             if (tries >= TS_WAITS.length) { tsRefused[src.id] = Date.now() + 5 * TS_BUSY; tsHold(c, e.message, true); return; }
             TV.log("timeshift: " + e.message + (tries ? ", again" : ", once more without the player"));
-            if (!tries) TV.player.stop();
+            if (!tries) { TV.player.stop(); my.gone = true; }
             setTimeout(function () {
                 if (tsh !== my) return;
                 // (2.5.6) asked again: a portal's link may have been good for the player only
@@ -1914,6 +1916,14 @@
         return true;
     }
     function tsResume() {
+        /* (3.8.9) Play while the copy is still being made (a slow line: up to 20 s): the key did nothing. The copy is given up and
+           the channel goes on, from where the player stands, or live when it had to let go */
+        if (tsh && tsh.busy && tsh.paused && !tsh.hold) {
+            if (tsh.gone) { tsLive(); return; }
+            tsNote("Play before the copy was ready: the channel goes on");
+            tsh = null; TV.helper.tsStop(); TV.player.resume(); drawLive(); show();
+            return;
+        }
         if (!tsh || tsh.busy || !tsh.paused) return;
         // (3.8.5) nothing is left of the pause: the provider's replay at that moment when it keeps one, else live, and it is said
         if (tsh.lost) { if (!tsReplayAt(tsh.at)) { TV.toast(T("The paused channel was lost: back to live.")); tsFresh(); } return; }
@@ -2657,7 +2667,7 @@
     /* (3.4, #218) A replay is over: the next program starts by itself (Settings > Playback > Autoplay Next Episode), or is
        offered; none to watch: back to where it was opened */
     function replayEnd(o) {
-        clearInterval(nextTimer); nextEl.classList.remove("is-on"); if (zone === "next") zone = "track";
+        clearInterval(nextTimer); nextCard(false); if (zone === "next") zone = "track";
         if (!o.next) o.next = o.findNext();
         if (!o.next || (TV.family && TV.family.last())) { finish(); return; }
         if (TV.pref("autoNext") || o.chain) { autoNext(); return; }          // (3.8.1) you went back in the channel's time, it goes on as the channel did
@@ -2690,7 +2700,7 @@
         nextEl.innerHTML = (vod.findNext ? "" : "<div class='osd__nextart'" + (vod.art ? " style=\"background-image:url('" + vod.art.replace(/'/g, "%27") + "')\"" : "") + "></div>") +
             "<div class='osd__nexttxt'><small>" + esc(vod.nextWord || T("Next Episode")) + "</small><b>" + esc(vod.next.label) + "</b>" +
             "<div class='osd__nextbtn'>" + TV.icon("play", 24) + "<span>" + esc(T("Play")) + "</span><i></i></div></div>";
-        nextEl.classList.add("is-on");
+        nextCard(true);
         zone = "next";
         drawVod(); show();
         if (TV.pref("autoNext") && !(TV.party && TV.party.hasQueue && TV.party.hasQueue())) {       // (2.5) a list of the party goes first
@@ -2788,7 +2798,8 @@
     }
     function hidePause() { pauseOn = false; pausedFor = 0; root.classList.remove("is-pausing"); }
     function leaveSkip() { if (skipOn) skipDone[skipOn] = true; skipOn = null; skipEl.classList.remove("is-on"); if (zone === "skip") zone = "track"; drawVod(); show(); }
-    function dismissNext() { clearInterval(nextTimer); nextEl.classList.remove("is-on"); if (zone === "next") zone = "track"; drawVod(); show(); if (TV.opinions) TV.opinions.drop(vod); }
+    function nextCard(on) { nextEl.classList.toggle("is-on", on); root.classList.toggle("has-nextcard", on); }
+    function dismissNext() { clearInterval(nextTimer); nextCard(false); if (zone === "next") zone = "track"; drawVod(); show(); if (TV.opinions) TV.opinions.drop(vod); }
 
     /* (2.3) the file's chapters: your media server's (js/media.js markers), else the .mkv's own (js/mkv.js, Samsung) */
     var chapters = null;
@@ -2859,11 +2870,13 @@
         } });
     }
     function setSleep(min) {
-        clearTimeout(sleepTimer); sleepAt = 0;
-        if (!min) { TV.toast(T("Sleep timer off")); return; }
-        sleepAt = Date.now() + min * 60000;
-        sleepTimer = setTimeout(sleepNow, min * 60000);
-        TV.toast(T("Playback stops in {n} min", { n: min }));
+        sleepUntil(min ? Date.now() + min * 60000 : 0);
+        if (TV.launcherLink) TV.launcherLink.slept();                    // one timer with APL Launcher's
+        TV.toast(min ? T("Playback stops in {n} min", { n: min }) : T("Sleep timer off"));
+    }
+    function sleepUntil(at) {
+        clearTimeout(sleepTimer); sleepAt = at || 0;
+        if (sleepAt) sleepTimer = setTimeout(sleepNow, Math.max(1000, sleepAt - Date.now()));
     }
     /* The time is up: all that plays stops, not only the player. A channel goes on in Live TV's window, the Guide's or Multiview
        once the player is closed, and it went on there under "playback stopped" */
@@ -2948,7 +2961,7 @@
         if (pauseOn) hidePause();
         prog = null; root.classList.remove("has-list"); catsOff();
         zone = mode === "live" ? "live" : "track"; iconIndex = 0;
-        nextEl.classList.remove("is-on"); skipEl.classList.remove("is-on");
+        nextCard(false); skipEl.classList.remove("is-on");
         pip = true;
         pipRect();
         root.classList.add("is-pip");
@@ -3658,6 +3671,8 @@
     };
 
     TV.osd = {
+        // js/launcherlink.js: when the sleep timer ends (0: off); follow: the one chosen in APL Launcher, without a word
+        sleep: { at: function () { return sleepAt > Date.now() ? sleepAt : 0; }, follow: sleepUntil },
         barList: barList, ptrHold: ptrHold,
         byTurn: function (on) { if (on !== undefined) turning = on; return open && !pip && byTurn; },
         netHint: netHint, live: live, tsAuto: tsAuto, tsAutoCan: tsAutoCan, vod: vodPlay, isOpen: function () { return open && !pip; }, tap: liveTap, leave: function () { if (open) finish(); }, screenNav: screen, buffering: buffering, error: error, codecHint: codecHint, number: number,

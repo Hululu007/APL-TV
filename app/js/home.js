@@ -617,8 +617,10 @@
         var fi = featured[heroIndex];
         if (!visible || !fi) return;
         if (fi.backdrop) heroBg(fi, fi.backdrop);
-        TV.meta.lookup(fi).then(function (m) { var u = (m && m.backdrop) || fi.backdrop; if (u && visible && featured[heroIndex] === fi) heroBg(fi, u); });
+        TV.meta.lookup(fi).then(function (m) { var u = (m && m.backdrop) || fi.backdrop; if (u && visible && featured[heroIndex] === fi) heroBg(fi, u); else noPicture(fi, u); });
     }
+    /* (3.8.9) a featured title with no picture anywhere: the plain background, not the picture of the title before it */
+    function noPicture(item, url) { if (!url && visible && zone === -1 && featured[heroIndex] === item && !upright()) TV.bg("", "", true); }
     function dropFeatured(item) {
         var i = featured.indexOf(item), next = null;
         if (i < 0) return;
@@ -695,6 +697,7 @@
         trailerSoon(item);
         if (zone === -1) previewSoon();
         TV.meta.lookup(item).then(function (m) {
+            noPicture(item, (m && m.backdrop) || item.backdrop);
             if (!m || featured[heroIndex] !== item) return;
             if (m.logo) { var im = el("img", "hero__logo"); im.src = m.logo; im.onload = function () { if (title.parentNode) title.parentNode.replaceChild(im, title); }; }
             var bits = [];

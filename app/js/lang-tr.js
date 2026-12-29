@@ -3433,6 +3433,10 @@ window.TV_LANG_TR = {
     "A 1930s movie palace: your film on its screen, between velvet curtains.": "1930'lardan bir sinema sarayı: filminiz perdede, kadife perdelerin arasında.",
     "Space Station": "Uzay istasyonu",
     "3D Themes": "3B Temalar",
+    "Hide the Column on the Posters": "Afişlerdeyken Sütunu Gizle",
+    "The posters take the whole screen. Left on the first one of a row brings the categories back.": "Afişler tüm ekranı kaplar. Sıranın ilkinde Sol tuşu kategorileri geri getirir.",
+    "Keep the Pause on a USB Drive": "Duraklatmayı USB Sürücüde Tut",
+    "For long pauses, in 4K above all: a paused channel is kept on the drive your recordings go to, up to an hour. With no drive plugged in, this screen's memory is used as before.": "Uzun duraklatmalar için, özellikle 4K'da: duraklatılan kanal, kayıtlarınızın gittiği sürücüde bir saate kadar tutulur. Takılı sürücü yoksa önceki gibi bu ekranın belleği kullanılır.",
     "Title Page Buttons": "Başlık Sayfasının Düğmeleri",
     "On the page of a movie or a series: round buttons with their sign, all on one line, or their names in full.": "Bir filmin veya dizinin sayfasında: hepsi tek satırda, simgeli yuvarlak düğmeler ya da tam adları.",
     "A part of APL TV on this TV is still from before 2.0 and can't update itself: the new movies and series of your playlist no longer arrive. Install APL TV once again the way you first installed it (APL Launcher Setup, Apps2Samsung, or its .ipk on LG). Your playlists and settings stay. After that, it updates itself.": "Bu TV'deki APL TV'nin bir bölümü hâlâ 2.0 öncesinden ve kendini güncelleyemiyor: oynatma listenizin yeni filmleri ve dizileri artık gelmiyor. APL TV'yi ilk kurduğunuz yolla bir kez daha kurun (APL Launcher Setup, Apps2Samsung veya LG'de .ipk dosyası). Oynatma listeleriniz ve ayarlarınız kalır. Sonrasında kendini günceller.",
@@ -3958,5 +3962,13 @@ window.TV_LANG_TR = {
     "{name} Tab": "{name} Sekmesi",
     "The tab of your media server in the top bar. Off: it goes away; its movies and series stay on Home, in Movies and in Series.": "Medya sunucunuzun üst çubuktaki sekmesi. Kapalı: kaybolur; filmleri ve dizileri Ana Sayfa'da, Filmler'de ve Diziler'de kalır.",
     "Channel Names in the Guide": "Rehberde Kanal Adları",
-    "The channel's name next to its logo in the TV Guide. Off: a larger logo and the number only; a channel without a logo keeps its name.": "TV Rehberi'nde kanalın logosunun yanındaki adı. Kapalı: yalnızca daha büyük bir logo ve numara; logosu olmayan kanalın adı kalır."
+    "The channel's name next to its logo in the TV Guide. Off: a larger logo and the number only; a channel without a logo keeps its name.": "TV Rehberi'nde kanalın logosunun yanındaki adı. Kapalı: yalnızca daha büyük bir logo ve numara; logosu olmayan kanalın adı kalır.",
+    "APL TV follows APL Launcher": "APL TV, APL Launcher'ı izliyor",
+    "APL TV has its own look again": "APL TV yeniden kendi görünümünde",
+    "Follow APL Launcher?": "APL Launcher izlensin mi?",
+    "APL TV can use the same language, the same clock and the same Reduce Motion as the home screen of this TV. You can change it in Settings > Display.": "APL TV, bu TV'nin ana ekranıyla aynı dili, aynı saati ve aynı Hareketi Azalt ayarını kullanabilir. Bunu Ayarlar > Ekran'dan değiştirebilirsin.",
+    "Follow APL Launcher": "APL Launcher'ı İzle",
+    "The same language, the same clock and the same Reduce Motion as the home screen of this TV. Yours are kept, and come back when it is off.": "Bu TV'nin ana ekranıyla aynı dil, aynı saat ve aynı Hareketi Azalt ayarı. Seninkiler saklanır ve kapatınca geri gelir.",
+    "A home screen for this TV, free, by the maker of APL TV. With it, your channels and what you were watching are on the home, and its Search finds what is in APL TV.": "Bu TV için, APL TV'nin geliştiricisinden ücretsiz bir ana ekran. Onunla kanalların ve izlediklerin ana ekranda olur, Arama'sı da APL TV'de olanları bulur.",
+    "How to install it: scan the code with your phone's camera.": "Yüklemek için: kodu telefonunun kamerasıyla tara."
 };

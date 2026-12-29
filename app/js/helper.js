@@ -866,10 +866,11 @@
         editClose: function () { return call("/edit/close", { timeout: 5000 }).catch(function () {}); },
         /* Timeshift (1.0.11): the service keeps the channel; the player reads it back from tsUrl */
         // max: (2.4.7) at most that many bytes (automatic timeshift); alt: (2.5.6) the HLS address an Xtream .ts was made from;
+        // light: (3.8.9) a line that could not carry the best quality: the copy takes a light one;
         // lang: (2.5.7) the language heard ("fr,fre,fra"); raw: this app plays a copy kept as it came (tsUrl's m3u8)
         tsStart: function (url, max, alt, lang) {
             // (2.5.6) the User-Agent the player sends that server, as recordings do
-            return call("/ts/start", { method: "POST", timeout: 30000, body: JSON.stringify({ url: url, max: max || 0, ua: TV.vidUaFor(url), alt: alt || "", lang: lang || "", raw: 1 }) }).then(function (r) {
+            return call("/ts/start", { method: "POST", timeout: 30000, body: JSON.stringify({ url: url, max: max || 0, ua: TV.vidUaFor(url), alt: alt || "", lang: lang || "", raw: 1, light: TV.player && TV.player.slowLine && TV.player.slowLine() ? 1 : 0, usb: TV.pref("tsUsb") && (TV.TIZEN || TV.WEBOS) ? 1 : 0 }) }).then(function (r) {
                 if (r.status === 404) { var n = new Error("helper too old"); n.old = true; throw n; }
                 if (r.status !== 200) { var e; try { e = new Error(JSON.parse(r.text).error); } catch (x) { e = new Error("HTTP " + r.status); } throw e; }
                 return json(r);
@@ -910,6 +911,9 @@
         },
         close: function () { return call("/session/close", { timeout: 5000 }).catch(function () {}); },
         phoneItem: phoneItem,                                  // (2.5.9) the same checks for what comes through our site (samsung/js/nohelper.js)
+        // js/launcherlink.js: the rest of the link with APL Launcher (an older helper answers 404: nothing more)
+        link: function (json) { return call("/link", { method: "POST", timeout: 8000, body: json }).catch(function () {}); },
+        findPart: function (text, n, end) { return call("/find?n=" + n + "&end=" + (end ? 1 : 0), { method: "POST", timeout: 20000, body: text }); },
         shelf: function (data) { return call("/shelf", { method: "POST", timeout: 8000, body: JSON.stringify(data) }).catch(function () {}); },
         sendLog: function (lines, dev) { return call("/log", { method: "POST", timeout: 8000, body: JSON.stringify({ lines: lines, dev: !!dev }) }).catch(function () {}); }
     };

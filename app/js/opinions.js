@@ -607,6 +607,7 @@
         root.appendChild(box);
         P = { vod: vod, root: root, box: box, pad: p, ab: ab, inside: false, board: b };
         root.classList.toggle("has-opnext", !!vod.next);
+        root.classList.add("has-op");
         p.paint();
         void box.offsetWidth; box.classList.add("is-in");
         vod._opAsked = true;
@@ -617,7 +618,7 @@
         if (vod) { vod._op = null; vod._opAsked = true; }
         if (!P) return;
         var box = P.box;
-        P.root.classList.remove("is-opin"); P.root.classList.remove("has-opnext");
+        P.root.classList.remove("is-opin"); P.root.classList.remove("has-opnext"); P.root.classList.remove("has-op");
         P = null;
         box.classList.remove("is-in");
         setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 130);

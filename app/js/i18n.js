@@ -21,7 +21,9 @@
         try { var v = JSON.parse(global.localStorage.getItem("apltv." + key) || "null"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; }
     }
     function saved() {
-        var who = null;
+        // APL Launcher's language, with Follow APL Launcher on (js/core.js followLook)
+        var who = null, same = stored("followLook").language;
+        if (same) return same;
         try { who = JSON.parse(global.localStorage.getItem("apltv.profileNow") || "null"); } catch (e) {}
         var mine = who && who !== "main" ? stored("prefs@" + who) : {};
         return Object.prototype.hasOwnProperty.call(mine, "language") ? mine.language : stored("prefs").language;
@@ -56,6 +58,8 @@
     })(global.TV_HANT) : function (s) { return s; };
     var hantSaid = {};
     var table = (TABLES[lang] && global[TABLES[lang]]) || {};
+    // (3.8.9, #249) English outside the United States: Sports says Football there (js/sports.js), so does the documentaries' channel
+    if (lang === "en" && !/^en-us/i.test(global.navigator.language || "")) table["Soccer Documentaries"] = "Football Documentaries";
     if (portugal || catalan) (function (own) { Object.keys(own).forEach(function (k) { table[k] = own[k]; }); })((portugal ? global.TV_LANG_PTPT : global.TV_LANG_CA) || {});
     /* Arabic (js/rtl.js): a run of the remote's arrows, a web address or a file's name keeps its own order inside the line */
     if (lang === "ar") Object.keys(table).forEach(function (k) { table[k] = String(table[k]).replace(/[◀▶▲▼](?: ?[◀▶▲▼])*|https?:\/\/\S*|\.[a-z][a-z0-9]{1,4}\b|[A-Z]{2}\|/g, "\u2066$&\u2069"); });

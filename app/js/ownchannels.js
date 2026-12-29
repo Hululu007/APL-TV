@@ -133,7 +133,7 @@
         var cat = D.catalog(), key = kind + "|" + g + "|" + (kidMode ? "k" + TV.profiles.kidAge() : "") + "|" + (TV.pref("showAdult") ? "a" : "") + (near ? "|n" : "");
         if (spaceMemo.m !== cat) spaceMemo = { m: cat, by: {} };
         if (spaceMemo.by[key]) return spaceMemo.by[key];
-        var arrays = [], re = g ? genreRe(g) : null, part = cat && cat[kind], adult = TV.pref("showAdult");
+        var arrays = [], foreign = false, re = g ? genreRe(g) : null, part = cat && cat[kind], adult = TV.pref("showAdult");
         if (kidMode) {
             var age = TV.profiles.kidAge();
             ["x:kids", "x:age"].forEach(function (gid) { var l = D.itemsIn(kind, "g:" + gid + age); if (l && l.length) arrays.push(l); });
@@ -146,11 +146,12 @@
                 arrays.push(a);
                 if (near) { var t = D.catSpeaks(c); ours[t].push(a); many[t] += a.length; }
             });
-            if (near && many[0]) arrays = many[2] >= least ? ours[2] : many[2] + many[1] >= least ? ours[2].concat(ours[1]) : arrays;
+            // (3.8.9, #249) not enough of it in your language: every one, and it says so (viable: not offered by itself then)
+            if (near && many[0]) { foreign = many[2] + many[1] < least; if (!foreign) arrays = many[2] >= least ? ours[2] : ours[2].concat(ours[1]); }
         }
         var cum = [], n = 0;
         arrays.forEach(function (a) { n += a.length; cum.push(n); });
-        var sp = { n: n, at: function (i) {
+        var sp = { n: n, foreign: foreign, at: function (i) {
             var lo = 0, hi = cum.length - 1;
             while (lo < hi) { var mid = (lo + hi) >> 1; if (cum[mid] > i) hi = mid; else lo = mid + 1; }
             return arrays[lo][i - (lo ? cum[lo - 1] : 0)];
@@ -198,6 +199,8 @@
         } else {
             if (def.k.indexOf("m") >= 0) { var a = space("movies", def.g || "", kid, def.v >= 2 || def.auto); if (a.n) o.m = a; }
             if (def.k.indexOf("s") >= 0) { var b = space("series", def.g || "", kid, def.v >= 2 || def.auto); if (b.n) o.s = b; }
+            if (def.auto && o.m && o.s && o.m.foreign !== o.s.foreign && D.speaksHere()) o[o.m.foreign ? "m" : "s"] = null;          // the kind that has them
+            o.other = !!((o.m && o.m.foreign) || (o.s && o.s.foreign));
         }
         return o.m || o.s ? o : null;
     }
@@ -214,7 +217,7 @@
         m[TV.lang + "|" + x.id] = 1; TV.save("ownOther", m);
     }
     function allowed(x, def, strict) {
-        if (!x || bad[x.id] || (def.auto && otherOf()[TV.lang + "|" + x.id])) return false;
+        if (!x || bad[x.id] || (def.auto && (passed[x.id] || otherOf()[TV.lang + "|" + x.id]))) return false;
         if (!TV.pref("showAdult") && D.catOf(x).adult) return false;
         if (D.isHidden(x)) return false;
         // (3.1) a series of another time, or whose year is not known, has no place in a channel of a decade (the older channels keep theirs)
@@ -656,14 +659,26 @@
     /* (3.8.7, #249) What its file speaks (js/osd.js ownSound): none of your languages, nor subtitles in yours, on a channel made
        by itself when your playlists have enough in yours: the next title, and this one stays out. A sound that doesn't say its
        language proves nothing; Audio Language on Original Version: every one is good. */
+    /* (3.8.9, #249 again) Your playlists don't say their language: what plays does. What was heard is counted (ownHeard: in your
+       language, in others, a title once): a title in other languages goes too, until six of them and none in yours say that
+       these playlists don't speak it. Four in a row on a channel: the fourth stays, whatever it speaks. */
+    var passed = {}, counted = {}, inRow = {};
     function heard(ch, r, s) {
-        if (!ch.own.auto || !r.x || s.yours || TV.pref("audioLang") === "orig" || !D.speaksHere()) return;
-        if (s.langs.indexOf("") >= 0 || s.subs.indexOf(TV.lang) >= 0) return;
-        noteOther(r.x);
+        if (!ch.own.auto || !r.x || TV.pref("audioLang") === "orig") return;
+        var all = TV.load("ownHeard", {}) || {}, n = all[TV.lang] || (all[TV.lang] = [0, 0]), good = s.yours || s.subs.indexOf(TV.lang) >= 0;
+        function stays(why) { TV.log("own channel " + ch.name + ": " + nameOf(r.x) + " stays, " + why); }
+        if (!good && s.langs.indexOf("") >= 0) { stays("a sound doesn't say its language"); return; }
+        if (!counted[r.x.id]) { counted[r.x.id] = 1; n[good ? 0 : 1]++; TV.save("ownHeard", all); }
+        if (good) { inRow[ch.id] = 0; return; }
+        var sure = D.speaksHere() || (n[0] >= 2 && n[0] * 10 >= n[1]);
+        if (!sure && n[1] >= 6) { passed = {}; stays("your playlists hardly speak " + TV.lang + " (" + n.join("/") + ")"); return; }
+        if (sure) noteOther(r.x); else passed[r.x.id] = 1;
         var p = pools(ch.own);
         TV.log("own channel " + ch.name + ": " + nameOf(r.x) + " speaks " + s.langs.join(",") + " only, not for this channel");
         // too few are left: this one goes on, the channel is made without it next time
-        if (!p || !enough(ch.own, p)) return;
+        if (!p || !enough(ch.own, p)) { passed = {}; stays("too few are left"); return; }
+        inRow[ch.id] = (inRow[ch.id] || 0) + 1;
+        if (inRow[ch.id] > 3) { inRow[ch.id] = 0; stays("three went before it"); return; }
         bump(); retry(ch);
     }
     function ended(ch, r) {

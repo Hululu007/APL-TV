@@ -667,7 +667,9 @@
         ] });
     }
     setInterval(checkReminders, 20000);
-    TV.reminders = { items: remindItems, has: reminded, list: function () { return reminders.slice(); }, day: dayLabel };
+    // rung: APL Launcher said it already (js/launcherlink.js, alert=r:<channel>:<start>): not a second time here
+    function rung(id, start) { reminders.forEach(function (r) { if (String(r.id) !== String(id)) return; fired[remindKey(r)] = r.s ? 1 : fired[remindKey(r)]; if (!r.s) fired[r.id + "|" + start] = 1; }); }
+    TV.reminders = { items: remindItems, has: reminded, list: function () { return reminders.slice(); }, day: dayLabel, rung: rung };
 
     TV.epg.onUpdate(function () { if (visible && !TV.osd.isOpen() && !TV.multiview.isOpen()) drawRows(); });
     setInterval(function () { if (visible) { drawRuler(); } }, 60000);

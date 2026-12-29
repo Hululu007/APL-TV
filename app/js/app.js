@@ -11,7 +11,7 @@
     "use strict";
 
     var TV = global.TV, el = TV.el, esc = TV.esc, T = TV.t, D = TV.data;
-    TV.VERSION = "3.8.8";
+    TV.VERSION = "3.8.9";
     // a store's package (TV.STORE): no price nor link to buy elsewhere, the stores' rule
     TV.DONATE = TV.STORE ? "" : "https://aplsuite.com/supporter";     // (2.2.1) the Supporter page (Settings > About, the note now and then), was Ko-fi
     var BASE = [
@@ -648,6 +648,7 @@
        goes with it, made the first time; true when it was found or made */
     function launcherProfile(m) {
         if (!m || !m.profile) return null;
+        if (TV.launcherLink) TV.launcherLink.read(m);          // its look, its profiles, its sleep timer (docs/launcher-link.md)
         var l = TV.profiles.list(), name = String(m.profileName || "").trim().slice(0, 40), p = null;
         l.forEach(function (x) { if (!p && x.launcher === String(m.profile)) p = x; });
         if (!p && name) l.forEach(function (x) { if (!p && !x.launcher && String(x.name || "").toLowerCase() === name.toLowerCase()) p = x; });
@@ -660,14 +661,15 @@
         var fix = {};
         if (p.launcher !== String(m.profile)) fix.launcher = String(m.profile);
         if (name && !p.name) fix.name = name;
-        if (/^#[0-9a-f]{6}$/i.test(m.profileColor || "") && p.color !== m.profileColor) fix.color = m.profileColor;
+        var mine = !!(TV.launcherLink && TV.launcherLink.newer(p));       // profiles shared, changed here since: the launcher takes them
+        if (!mine && /^#[0-9a-f]{6}$/i.test(m.profileColor || "") && p.color !== m.profileColor) fix.color = m.profileColor;
         // (2.0) its Kids Profile (APL Launcher, OK held on a profile): "0", or the age 7, 12 or 15; the launcher decides
         // for the person it opened APL TV for (an older launcher sends nothing: APL TV's own setting stays)
-        if (m.profileKid !== undefined && m.profileKid !== null && m.profileKid !== "") {
+        if ((!mine || +m.profileKid > 0) && m.profileKid !== undefined && m.profileKid !== null && m.profileKid !== "") {
             var age = +m.profileKid || 0;
             if ([0, 7, 12, 15].indexOf(age) >= 0 && (+p.kid || 0) !== age) { fix.kid = age || false; p._kidChanged = true; TV.log("profile " + (p.name || p.id) + ": kids " + (age || "off") + " (APL Launcher)"); }
         }
-        if (Object.keys(fix).length) TV.profiles.update(p.id, fix);
+        if (Object.keys(fix).length) { if (p.t) fix.t = p.t; TV.profiles.update(p.id, fix); }
         return p;
     }
     /* (3.8.7, Reddit 28/12) A profile here that APL Launcher does not know: opened from it, APL TV took the launcher's each
@@ -678,6 +680,7 @@
     function asksWho() { return TV.profiles.visible().length > 1 && TV.pref("whoAtStart") !== false; }
     function leftOut(lp) {
         var p = lp && TV.profiles.list().filter(function (x) { return x.id === lp.id; })[0];
+        if (TV.launcherLink && TV.launcherLink.chosen()) return false;           // chosen in APL Launcher's own Who's Watching, which has everyone
         return !!p && !p.kid && !p.simple && TV.profiles.launcherMisses();
     }
     // a title or a channel asked by the launcher, on a kids profile chosen here: only what it may see
@@ -700,10 +703,24 @@
             if (lp && (lp.id !== TV.profiles.current().id || lp._kidChanged) && D.catalog()) { TV.profiles.switchTo(lp.id); return true; }
             // (2.3) Simple TV (js/simpletv.js): one of its channels; APL Launcher's Home goes on to the launcher at rest
             if (TV.simple && TV.simple.on()) { if (TV.simple.request(m, launched)) toLauncher(m.back); return true; }
+            /* APL Launcher (docs/launcher-link.md): an alert it already said; back to what plays (what is under it otherwise
+               opens: the channel or the title of the same request); a match, an invitation; an episode of a series */
+            var al = /^r:(.+):(\d+)$/.exec(String(m.alert || ""));
+            if (al && TV.reminders) TV.reminders.rung(al[1], +al[2]);
+            if (m["do"] && launched) {
+                if (m["do"] !== "back") { if (TV.launcherLink) TV.launcherLink.act(m["do"]); return true; }
+                if (TV.osd.playing && TV.osd.playing()) { TV.osd.voice.play(true); return true; }
+            }
+            if (m.match && TV.sports) { openMatchOf(String(m.match)); return true; }
+            if (m.party && TV.friends && TV.friends.join) { TV.friends.join(m.party); return true; }
             if (m.channel) { var ch = mayOpen(D.channel(m.channel)); if (ch) { TV.live.play(ch); return true; } }
             // From APL Launcher's Top Shelf: a title's page, or straight back into it
             var cat = D.catalog(), byId = function (id) { return cat && mayOpen(D.titleById(id)); };
-            if (m.title && byId(m.title)) { TV.detail.open(byId(m.title)); return true; }
+            if (m.title && byId(m.title)) {
+                var en = /^(\d{1,3})x(\d{1,4})$/.exec(String(m.episode || ""));
+                TV.detail.open(byId(m.title), en ? { playEp: { season: +en[1], episode: +en[2], pos: -1 } } : undefined);
+                return true;
+            }
             if (m.resume && byId(m.resume)) {
                 var it = byId(m.resume), r = D.resumeOf(it.id);
                 if (it.kind === "movie") TV.detail.play(it, r && !r.done ? r.pos : 0); else TV.detail.open(it, { resume: true });
@@ -725,6 +742,18 @@
         } catch (e) {}
         return false;
     }
+    // a match by its number: known already, else the matches Sports reads as it opens (12 s at most, then Sports' page)
+    function openMatchOf(id) {
+        var tries = 0, m = TV.sports.get(id);
+        if (m) { TV.sports.open(m); return; }
+        if (TV.views.sports && TABS.some(function (t) { return t.id === "sports"; })) go("sports", true);
+        (function wait() {
+            m = TV.sports.get(id);
+            if (m) { if (current === "sports" && TV.topNav() === screen) TV.sports.open(m); return; }
+            if (tries++ < 24) setTimeout(wait, 500);
+        })();
+    }
+    TV.atHome = function () { return atRest(); };
     /* ---------- (2.2) Home on the remote, step by step (APL Launcher's "Home in APL TV") ----------
        APL Launcher hands Home over while APL TV is in front (Samsung: APL Overlay, LG: its Home page, Android: APL
        Launcher Home Button). Anywhere in APL TV, Home comes back to APL TV's Home page: the video goes on in the
@@ -784,7 +813,7 @@
         (function read() {
             var m = requestNow();
             if (reqSig(m) === lastReqSig && why === "event" && tries++ < 4) { setTimeout(read, 250); return; }
-            TV.log("request (" + why + "): " + (Object.keys(m).filter(function (k) { return k !== "profileName"; }).map(function (k) { return k + "=" + String(m[k]).slice(0, 24); }).join(" ") || "none"));
+            TV.log("request (" + why + "): " + (Object.keys(m).filter(function (k) { return k !== "profileName" && k !== "launcher"; }).map(function (k) { return k + "=" + String(m[k]).slice(0, 24); }).join(" ") || "none"));
             earlyReq = m;
             readRequest(undefined, true);
         })();
@@ -816,10 +845,16 @@
         var send = TV.ANDROID ? (A && A.shelf ? function (o) { A.shelf(JSON.stringify(o)); } : null)
                  : (TV.TIZEN || TV.WEBOS) && TV.helper && TV.helper.shelf ? TV.helper.shelf : null;
         if (!send || !D.catalog()) return;
+        /* what the launcher reads has no provider's address nor login in it, a picture's included (js/launcherlink.js
+           clean). Android's own home screen and widget keep theirs: that copy never leaves APL TV */
+        var raw = send, out = function (o) { return TV.launcherLink ? TV.launcherLink.clean(o) : o; };
+        send = !TV.ANDROID ? function (o) { raw(out(o)); } : function (o) { raw(o); if (A.shelfOut) A.shelfOut(JSON.stringify(out(o))); };
         try {
+            var here = TV.account && TV.account.signedIn() ? TV.account.device() : "", link = TV.launcherLink;
             var cont = D.continueWatching().slice(0, 12).map(function (x) {
                 var it = x.item, r = x.resume;
-                return { title: it.title || it.name, sub: r.upNext ? T("Up Next") + " · " + (r.epLabel || "") : (r.epLabel || ""), kind: it.kind,
+                return { from: r.on && here && r.on !== here ? String(r.on).slice(0, 40) : undefined,        // the account's other screen it was watched on
+                         title: it.title || it.name, sub: r.upNext ? T("Up Next") + " · " + (r.epLabel || "") : (r.epLabel || ""), kind: it.kind,
                          image: TV.sized(it.backdrop || it.poster || "", "w780"), poster: TV.sized(it.poster || "", "w342"),
                          progress: r.upNext || !r.dur ? 0 : Math.round(100 * r.pos / r.dur) / 100, data: { resume: it.id },
                          // (2.3) Android TV's Play Next row (HomeScreen.java): the minute and length (s), when, a wide picture or a poster
@@ -829,13 +864,15 @@
             var chans = (favs.length ? favs : D.recentChannels()).slice(0, 16).map(function (c) {
                 var n = TV.epg.now(c), cur = n && n.cur;
                 // (2.3) start and end: Android's home screen and widget drop a programme that is over
-                return { name: c.name, num: c.num, logo: c.logo || "", now: cur ? cur[2] : "", start: cur ? cur[0] : 0, end: cur ? cur[1] : 0, data: { channel: c.id } };
+                return { name: c.name, num: c.num, logo: c.logo || "", now: cur ? cur[2] : "", start: cur ? cur[0] : 0, end: cur ? cur[1] : 0, data: { channel: c.id },
+                         image: cur && arts[c.id + cur[0]] || undefined,                      // the picture of "now" (artsOf below)
+                         prog: link ? link.programs(c, Date.now()) : undefined };          //       the next ones too: right hours later
             });
             var watched = D.recentlyWatched().slice(0, 12).map(function (it) { return { title: it.title || it.name, kind: it.kind, poster: TV.sized(it.poster || "", "w342"), data: { title: it.id } }; });
             var lc = D.channel(TV.pref("lastChannel")), ln = lc && TV.epg.now(lc), lcur = ln && ln.cur;
             var last = lc ? { name: lc.name, num: lc.num, logo: lc.logo || "", now: lcur ? lcur[2] : "", progress: lcur ? Math.round(TV.epg.progress(lcur) * 100) / 100 : 0, data: { channel: lc.id } } : null;
             var shelfNow = { v: 1, app: "APLTVMedia.TV", at: Date.now(), lang: TV.lang, continueWatching: cont, lastChannel: last, channels: chans, recentlyWatched: watched,
-                             favorites: !!favs.length };
+                             favorites: !!favs.length, eco: 2, who: link ? link.who() : undefined };        // docs/launcher-link.md
             /* (2.3) Android's own home screen too (HomeScreen.java, HomeWidget.java): the same lists, whether the TV's
                Home shows them (Settings > Privacy) and the words of the phone widget in the screen's language */
             if (TV.ANDROID) {
@@ -848,12 +885,26 @@
                the Favorite Channels row shows, js/ui.js card.channel), not just its small logo; a programme without one (the
                news, sport…) keeps the logo. Sent again once found: the first answer stays at once (Android's shelfNow, when
                APL TV leaves the screen) */
+            if (favs.length && link && link.seen()) artsOf(favs.slice(0, 5));
             if (last && lcur && TV.epg.artOf) TV.epg.artOf(lc, lcur).then(function (art) {
                 if (!art) return;
                 last.image = art; shelfNow.at = Date.now();
                 send(shelfNow);
             }, function () {});
         } catch (e) { TV.log("shelf: " + e.message); }
+    }
+    /* The same pictures for the first Favorite Channels, only where a launcher that shows them was seen: each
+       programme is asked once, and the lists are sent again when one was found */
+    var arts = {}, artsN = 0;
+    function artsOf(l) {
+        var found = 0;
+        Promise.all(l.map(function (c) {
+            var n = TV.epg.now(c), cur = n && n.cur, k = cur && c.id + cur[0];
+            if (!cur || arts[k] !== undefined || !TV.epg.artOf) return null;
+            if (++artsN > 60) { arts = {}; artsN = 1; }
+            arts[k] = "";
+            return TV.epg.artOf(c, cur).then(function (art) { if (art) { arts[k] = art; found = 1; } }, function () {});
+        })).then(function () { if (found) TV.pushShelf(); });
     }
     setInterval(function () { if (!document.hidden) pushShelf(); }, 5 * 60 * 1000);
     TV.pushShelf = function () { clearTimeout(shelfSoon); shelfSoon = setTimeout(pushShelf, 1500); };

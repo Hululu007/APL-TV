@@ -261,7 +261,7 @@ ok(typeof H.TV.epg.guideLogo === "function", "TV.epg.guideLogo is there");
 function drawTV(opts) {
     const loads = [], logs = [], gl = { n: 0 };
     const TV = {
-        TIZEN: !!opts.tizen, WEBOS: !!opts.webos, hhmm: () => "12:00", load: (k, d) => d, save() {}, pref: () => undefined, onPref() {}, calm: (f) => setImmediate(f), el: () => ({ style: {}, classList: { add() {}, remove() {}, toggle() {} }, appendChild() {} }), esc: (s) => s, t: (s) => s, $: () => null, log: (m) => logs.push(m),
+        TIZEN: !!opts.tizen, WEBOS: !!opts.webos, hhmm: () => "12:00", load: (k, d) => d, save() {}, pref: () => undefined, onPref() {}, calm: (f) => setImmediate(f), el: (t, c, h) => ({ innerHTML: h || "", style: {}, classList: { add() {}, remove() {}, toggle() {} }, appendChild() {} }), esc: (s) => s, t: (s) => s, $: () => null, log: (m) => logs.push(m),
         cssUrl: (u) => (u ? 'url("' + String(u).replace(/["\\\n]/g, "") + '")' : "none"),
         helper: { base: () => "http://127.0.0.1:8765", down: () => !!opts.helperDown },
         stalker: { logoAlternatives: (u) => (/\/misc\/logos\/320\//.test(u) ? ["240", "160", "120"].map((s) => u.replace("/320/", "/" + s + "/")) : []) },
@@ -281,7 +281,7 @@ const tizenWorks = (v) => v.indexOf(RELAY) === 0 ? !/broken|bad/.test(decodeURIC
 const guide = { "c|3": "https://iptv-epg.org/images/g3", "c|5": "https://iptv-epg.org/images/bad", "c|6": "https://iptv-epg.org/images/g6" };
 let U = drawTV({ tizen: true, works: tizenWorks, guide });
 const noClass = { add() {}, remove() {}, toggle() {}, contains: () => false };
-const box = () => ({ style: { backgroundImage: "" }, textContent: "", className: "", classList: noClass });
+const box = () => ({ style: { backgroundImage: "" }, textContent: "", className: "", classList: noClass, appendChild(n) { this.textContent += n.innerHTML || n.textContent || ""; } });   // (the name is a <span> of the tile since 3.8.9)
 const b1 = box(), b2 = box(), b3 = box(), b4 = box(), b5 = box(), b6 = box(), b7 = box();
 const ch1 = { id: "c|1", name: "One", logo: "http://provider.example/logos/one.png" }, ch2 = { id: "c|2", name: "Two", logo: "http://provider.example/logos/two.png" };
 U.TV.logoBox(b1, ch1);

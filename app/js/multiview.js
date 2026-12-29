@@ -698,7 +698,7 @@
             if (TV.chNum(c)) r.appendChild(el("div", "crow__num", TV.chNum(c)));
             r.appendChild(logo);
             var n = TV.epg.now(c);
-            r.appendChild(el("div", "crow__txt", "<div class='crow__name'>" + esc(c.name) + "</div><div class='crow__prog'>" + (n && n.cur ? esc(n.cur[2]) : "&nbsp;") + "</div>"));
+            r.appendChild(el("div", "crow__txt", "<div class='crow__name'><span class='crow__nm'>" + esc(c.name) + "</span></div>" + (n && n.cur ? "<div class='crow__prog'>" + esc(n.cur[2]) + "</div>" : "")));
             return r;
         } });
         function show() {

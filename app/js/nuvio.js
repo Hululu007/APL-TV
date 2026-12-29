@@ -1230,7 +1230,7 @@
        ============================================================ */
     // drawn again when one of its pages is the one shown (_nv)
     function repaint() { if (K && K.redraw) K.redraw(); }
-    function when(t) { return t ? new Date(t).toLocaleString(TV.locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : T("Never"); }
+    function when(t) { return t ? new Date(t).toLocaleDateString(TV.locale, { day: "numeric", month: "short" }) + " " + TV.hhmm(new Date(t)) : T("Never"); }
     function row(kit) {
         K = kit;
         var s = state(), n = canRun() ? onCount() : 0;
