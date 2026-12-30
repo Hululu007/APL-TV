@@ -76,6 +76,18 @@ final class Tiles {
        player's list, once it has played for 20 s (GO_ON). It is asked for as soon as the server closes, while the last seconds
        received still play. One closed sooner is the page's affair: it takes its time (js/multiview.js failed) */
     static final long GO_ON = 20000;
+    /* (3.8.15, report 8SNWF9) Some providers send the last half minute of a channel at once, then close it: all of it was
+       received before those 20 s, the channel was never asked for again and its picture stopped (the main player, which keeps
+       more ahead); asked for as soon as it is closed, it starts half a minute back. So: once it is closed (its length is known
+       then), when LEAD is left to play */
+    static final long LEAD = 4000;
+    static boolean goesOn(ExoPlayer p) {
+        return p.getPlaybackState() == androidx.media3.common.Player.STATE_READY && p.getMediaItemCount() == 1 && p.getCurrentManifest() == null
+            && p.getDuration() != androidx.media3.common.C.TIME_UNSET && p.getTotalBufferedDuration() <= LEAD;
+    }
+    private void behind(int i) {
+        if (exo[i] != null && at[i] < 0 && onward[i] && SystemClock.elapsedRealtime() - since[i] > GO_ON && goesOn(exo[i])) exo[i].addMediaItem(exo[i].getCurrentMediaItem());
+    }
     private final long[] since = new long[N];
     private volatile boolean[] onward = new boolean[N];          // said by the page: an address that can be asked for again as it is
     private WebView web;
@@ -117,6 +129,8 @@ final class Tiles {
             @Override public void onPlaybackStateChanged(int state) {
                 if (state == androidx.media3.common.Player.STATE_ENDED && url[i] != null && exo[i] == p && at[i] < 0) event(i, "the stream ended");
             }
+            // closed with little left to play: asked for again at once, not at the next look
+            @Override public void onTimelineChanged(androidx.media3.common.Timeline t, int why) { if (exo[i] == p) ui.post(() -> behind(i)); }
             @Override public void onMediaItemTransition(MediaItem m, int why) {
                 if (why != androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || exo[i] != p || at[i] >= 0) return;
                 long now = SystemClock.elapsedRealtime(), ran = now - since[i];
@@ -194,8 +208,7 @@ final class Tiles {
                 shown[i] = n;
                 q[i] = now - moved[i];
                 k[i] = plays && c != null && q[i] > 3000;
-                if (at[i] < 0 && onward[i] && now - since[i] > GO_ON && exo[i].getPlaybackState() == androidx.media3.common.Player.STATE_READY && exo[i].getMediaItemCount() == 1
-                    && exo[i].getDuration() == androidx.media3.common.C.TIME_UNSET && exo[i].getCurrentManifest() == null) exo[i].addMediaItem(exo[i].getCurrentMediaItem());
+                behind(i);
                 if (at[i] < 0) continue;
                 p[i] = Math.max(0, exo[i].getCurrentPosition());
                 d[i] = Math.max(0, exo[i].getDuration());

@@ -152,6 +152,7 @@
                 if (this.sub && this.p.disableAudioStream) try { this.p.disableAudioStream(); } catch (e) { TV.log("multiview second video's sound: " + (e.name || e.message)); }
                 this.p.prepareAsync(function () { try { if (o.start > 0) self.p.seekTo(Math.floor(o.start * 1000), function () {}, function () {}); self.p.play(); } catch (e) { onErr(e.message); } }, function (e) { TV.log("multiview extra prepare " + (e && e.name)); onErr(String(e && e.name || e)); });
                 this.kind = "store";
+                this.beside = TIZEN7 && !this.sub ? moving(this.i) : null;
                 TV.log("multiview: tile " + this.i + " with AVPlayStore" + (this.sub ? ", the TV's second video" : ""));
                 return;
             } catch (e) { TV.log("avplaystore unavailable: " + e.message); this.stop(); }
@@ -354,6 +355,43 @@
         for (var j = 0; j < 4; j++) if (j !== i && players[j] && players[j].sub) return false;
         return true;
     }
+    /* (3.8.15, #223) A recent Samsung has two places for a video, the main one and SUB (its AVPlay guide knows no other). A third video
+       may take the main one's, and what played stood still. The others stop within seconds of a new one: that one is closed, its
+       tile says that this screen cannot play one more, and the others go on. MAIN: the main player, in an Extra's list "beside" */
+    var MAIN = {};
+    function moving(not) {
+        var l = [], m = TV.player.still();
+        if (main >= 0 && slots[main] && m >= 0 && m < 2500) l.push(MAIN);
+        for (var j = 0; j < 4; j++) if (j !== not && j !== main && players[j] && players[j].kind && players[j].ran && !players[j].held && players[j].still() < 2500) l.push(players[j]);
+        return l;
+    }
+    // several opened at once: the third waits for the first two to play (9 s at most), or nobody would know which one stopped the others
+    function early(i, s) {
+        if (!TIZEN7 || Date.now() - (s.since || 0) > 9000) return false;
+        for (var j = 0; j < 4; j++) if (j !== i && j !== main && players[j] && players[j].sub && slots[j] && !slots[j].err) return !players[j].ran || TV.player.still() < 0;
+        return false;
+    }
+    function crowded(now) {
+        var at = -1;
+        for (var i = 0; i < 4; i++) {
+            var x = players[i], s = slots[i];
+            if (!s || i === main || !x || !x.kind || !x.beside || s.err || s.wait) continue;
+            if (now - x.born > 25000) { x.beside = null; continue; }
+            if (at < 0 || x.born > players[at].born) at = i;
+        }
+        if (at < 0) return;
+        var last = players[at], hurt = last.beside.filter(function (y) {
+            var st = y === MAIN ? TV.player.still() : y.kind && !y.held ? y.still() : -1;
+            return st > (y === MAIN ? 3500 : 6000) && now - st > last.born - 1500;          // (the main player is opened again after 5 s, js/player.js watchStall)
+        });
+        if (!hurt.length) return;
+        TV.log("multiview tile " + at + ": " + hurt.length + " other" + (hurt.length > 1 ? "s" : "") + " stopped as it started, this TV has no place for one more: closed");
+        keepPlace(at);
+        last.stop(); last.beside = null;
+        slots[at].on = slots[at].busy = false; slots[at].err = "room";
+        draw();
+        hurt.forEach(function (y) { var j = players.indexOf(y); if (y === MAIN) TV.player.reopen(); else if (j >= 0) failed(j, slots[j], "stopped by one more video"); });
+    }
     function noRoom(why) { return /ERROR_CODE_DECOD|PLAYER_ERROR_(NOT_SUPPORTED|INVALID|RESOURCE)|InvalidState|InvalidAccess|NotSupportedError|^video 3\b|codec/i.test(why) || why.indexOf(STUCK) === 0; }
     function failed(i, s, why) {
         if (!open || slots[i] !== s || s.err || s.wait) return;
@@ -396,6 +434,7 @@
             // the app was away (standby, another app): its time does not count
             var now = Date.now(), away = TV.pageHidden() || now - seen > 6000, drawn = false;
             seen = now;
+            if (TIZEN7 && open && !away) crowded(now);
             for (var i = 0; open && i < 4; i++) {
                 var s = slots[i], x = players[i];
                 if (!s || i === main || !x || !x.kind || s.err || s.wait) continue;
@@ -437,12 +476,15 @@
         if (!s) return;
         clearTimeout(s.timer);
         s.err = s.wait = false;
-        if (!again) { s.tries = 0; s.busy = s.soft = false; }
+        if (!again) { s.tries = 0; s.busy = s.soft = false; s.since = Date.now(); }
         var run = s.run = (s.run || 0) + 1;
         if (s.vod) { startVod(i, s, r, run); return; }
         if (i === main) {
             TV.player.play(D.streamUrl(s.ch), mainOpts(i, s, { live: true, rect: r }));
             D.pushRecent(s.ch.id);
+        } else if (early(i, s)) {
+            s.busy = true;
+            s.timer = setTimeout(function () { var at = slots.indexOf(s); if (open && at >= 0 && s.run === run) { start(at, true); applySound(); } }, 500);
         } else {
             var x = players[i] = players[i] || new Extra(i), url = D.streamUrl(s.ch);
             var mine = function () { return open && slots[i] === s && s.run === run && i !== main && players[i] === x; };

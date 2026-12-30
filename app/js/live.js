@@ -616,7 +616,9 @@
         if (!more.backup) backup = { tried: {} };          // (a channel chosen by you: every copy of it may take over again)
         backup.tried[ch.id] = 1;
         // (Supporter) Your Channels: what is on now, opened at its minute (js/ownchannels.js); it asks again with more.own set
-        if (ch.own && TV.own && !more.own) { TV.own.begin(ch, rect || FULL, function (r) { if (playing !== ch) return; more.own = r; playChannel(ch, rect, r.url, more); }, function () { wait.classList.add("is-hidden"); }); return; }
+        // (3.8.15, report 533) Its answer takes up to a second or two: OK pressed meanwhile on its card, or the next title of a channel
+        // first seen in its card, and the player opened full screen with the picture at the card's size. The size it has by then
+        if (ch.own && TV.own && !more.own) { TV.own.begin(ch, rect || FULL, function (r) { if (playing !== ch) return; more.own = r; playChannel(ch, rectAgain(rect), r.url, more); }, function () { wait.classList.add("is-hidden"); }); return; }
         var own = more.own || null;
         var addr = String(url || D.streamUrl(ch)), seen = false, srvTried = more.srvTried || {}, asked = false, waited = !!more.waited;
         /* (3.8.1) It doesn't start: is it the account? Its end is said at once, with its date, and nothing else is tried: every
@@ -1434,7 +1436,7 @@
         D.setLiveFormatAuto(src, "m3u8");
         TV.log("channel " + ch.name + ": " + src.name + " goes to HLS on this screen");
         TV.toast(say);
-        playChannel(ch, rect);
+        playChannel(ch, rectAgain(rect));          // (3.8.15) full screen since, for a channel that began in its card
         return true;
     }
 

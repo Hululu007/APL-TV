@@ -558,7 +558,7 @@
         if (e.button === 3) { e.preventDefault(); tap(K.BACK); return; }               // a mouse's own Back button
         if (e.button === 4) { e.preventDefault(); return; }
         if (!e.isPrimary) { if (down) { down.multi = true; unpress(down); } return; }
-        var stopped = stopGlide() || (TV.NATIVE && performance.now() - natAt < 90);   // a touch on a gliding list stops it, and does nothing else
+        var gh = guideHours(), stopped = (gh && gh.grab()) || stopGlide() || (TV.NATIVE && performance.now() - natAt < 90);   // a touch on a gliding list stops it, and does nothing else
         var under = pickTarget(e.clientX, e.clientY);
         down = { edgeZone: !!edgeEl && e.target === edgeEl, x: e.clientX, y: e.clientY, at: Date.now(), target: under, item: itemAt(e.clientX, e.clientY, under), moved: false, multi: false, held: false, stopped: stopped, mouse: e.pointerType === "mouse" || (TV.DESKTOP && e.pointerType === "pen") };
         var d = down;
@@ -594,6 +594,7 @@
             TV.shell.lensMove(e.clientX);
             return;
         }
+        if (d.hours) return;                                                         // (3.8.15) the Guide's hours follow it (below)
         if (d.drag) { follow(d.drag, d.axis === "y" ? e.clientY : TV.along(e.clientX, d.drag.sc.el)); return; }
         if (d.slide) { edgeMove(d, TV.along(e.clientX)); return; }
         if (d.edgeScroll) { d.edgeScroll.el.scrollTop = d.edgeScroll.top - (e.clientY - d.y) / zoom(); return; }
@@ -629,27 +630,63 @@
         var n = TV.clamp(Math.round(Math.abs(dx) / 110), 1, 6);
         bringFocus(item && grid.contains(item) ? item : grid.querySelector(".gcell.is-focused") || grid.querySelector(".gcell") || grid, function () { for (var i = 0; i < n; i++) tap(dx < 0 ? K.RIGHT : K.LEFT); });
     }
-    /* A thumb starts a little down or up: the phone takes the finger for its own scroll of the rows and says no more
-       (pointercancel). The touch itself goes on: what it did in all says that it went to the side */
+    /* (3.8.15, issue 254) They follow the finger and go on once it lets go (js/guide.js hours): a swipe was one to six
+       steps, taken all at once when the finger left. The touch itself says where the finger is: a thumb starts a little
+       down or up, the phone takes it for its own scroll of the rows and its pointer says no more (pointercancel). It
+       is listened to where it started: the rows are drawn again under it, and a touch whose element is gone tells
+       nobody else */
     var side = null;
+    function guideHours() { var g = TV.views && TV.views.guide; return g && g.hours && g.hours.ready() ? g.hours : null; }
+    function sideEnd(vel) { var s = side, h = guideHours(); side = null; if (h && ((s && s.on) || h.held())) h.end(vel || 0); }
     global.addEventListener("touchstart", function (e) {
         var t = e.touches[0], grid = e.touches.length === 1 && inGrid(e.target);
-        side = grid ? { grid: grid, item: itemAt(t.clientX, t.clientY, e.target), x: t.clientX, y: t.clientY, lost: false } : null;
+        if (!grid) { sideEnd(0); return; }
+        side = { grid: grid, item: itemAt(t.clientX, t.clientY, e.target), x: t.clientX, y: t.clientY, lost: false, on: false, no: false };
+        var el = e.target, all = [["touchmove", sideMove], ["touchend", sideUp], ["touchcancel", sideOff]];
+        function off() { all.concat([["touchend", off], ["touchcancel", off]]).forEach(function (l) { el.removeEventListener(l[0], l[1]); }); }
+        all.concat([["touchend", off], ["touchcancel", off]]).forEach(function (l) { el.addEventListener(l[0], l[1], { passive: true }); });
     }, { capture: true, passive: true });
     global.addEventListener("pointercancel", function (e) { if (side && e.isPrimary) side.lost = true; }, true);
-    global.addEventListener("touchend", function (e) {
+    function sideMove(e) {
+        var s = side, t = e.touches[0], h;
+        if (!s || s.no || e.touches.length !== 1) return;
+        if (!s.on) {
+            var dx = t.clientX - s.x, dy = t.clientY - s.y, ax = Math.abs(dx), ay = Math.abs(dy);
+            // the rows scroll already: only a finger that goes clearly to the side changes that
+            if (s.lost ? ax < 60 || ax < ay * 1.5 : ax < 14 || ax < ay * 1.2) { if (down && (down.drag || down.held)) s.no = true; return; }
+            h = guideHours();
+            if (!h || (down && (down.drag || down.held || down.multi)) || ((TV.RTL ? innerWidth - s.x : s.x) < 30 && TV.along(dx) > 0)) { s.no = true; return; }
+            if (down) { down.hours = down.moved = true; clearTimeout(holdTimer); unpress(down); }
+            s.on = true; s.x0 = t.clientX; s.z = zoom(); s.at = [];
+            h.start();
+        }
+        s.at.push([performance.now(), t.clientX]); if (s.at.length > 10) s.at.shift();
+        h = guideHours();
+        if (h) h.move(TV.along(t.clientX - s.x0) / s.z);
+    }
+    function sideUp(e) {
         var s = side, t = e.changedTouches[0];
-        side = null;
-        if (!s || !s.lost || !t || e.touches.length || !s.grid.isConnected) return;
-        var dx = t.clientX - s.x;
-        if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(t.clientY - s.y) * 1.5) hours(s.grid, s.item, dx);
-    }, true);
+        if (!s || !s.on) {
+            sideEnd(0);
+            if (!s || !s.lost || s.no || !t || e.touches.length || !s.grid.isConnected) return;
+            var dx = t.clientX - s.x;
+            if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(t.clientY - s.y) * 1.5) hours(s.grid, s.item, dx);
+            return;
+        }
+        // its speed over its last tenth of a second; held still before it left: none
+        var l = s.at, i = l.length - 1, j = i, now = performance.now(), vel = 0;
+        while (j > 0 && now - l[j - 1][0] < 110) j--;
+        if (i > j && now - l[i][0] < 80) vel = -TV.along(l[i][1] - l[j][1]) / Math.max(8, l[i][0] - l[j][0]) / s.z;
+        sideEnd(TV.clamp(vel, -9, 9));
+    }
+    function sideOff() { sideEnd(0); }
     function inGrid(t) { return onTabsScreen() && t && t.closest ? t.closest("#v-guide .guide__grid") : null; }
     global.addEventListener("pointerup", function (e) {
         if (!down || !e.isPrimary) return;
         var d = down; down = null; clearTimeout(holdTimer); unpress(d);
         // the lens let go: the tab under it opens (a tap or a slide along the bar); on the page you are on, the tap does the rest
         if (d.bar) { if (TV.shell.lensDrop(true) || d.moved) return; }
+        if (d.hours) return;
         if (d.drag) { letGo(d.drag); return; }
         if (d.slide) { edgeEnd(d, TV.along(e.clientX)); return; }
         if (d.native || d.edgeScroll || (d.edgeZone && d.moved && !d.edge)) return;

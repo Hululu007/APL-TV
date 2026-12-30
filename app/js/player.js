@@ -2152,6 +2152,8 @@
         hop: hop, looksHop: function (u) { return !!AV0 && (TV.TIZEN || TV.ANDROID) && looksHop(u); },          // (3.0) js/instant.js
         reopening: function () { return !!cur && (retrying === cur || (!started && !!cur.opts._ran)); },      // (3.8.2) cut while it played, being opened again
         movedAt: function () { return movedAt; },
+        // (3.8.15) for how long its picture has stood still, in ms (-1: not started, or paused by you): js/multiview.js
+        still: function () { return cur && started && !userPaused ? Date.now() - tickAt : -1; },
         play: play, stop: stop, state: state, pause: pause, resume: resume, toggle: toggle, position: position, duration: duration, seekTo: seekTo,
         // (2.5) js/phonesubs.js: the picture's time (ms) asked now, not the last one the player told
         exact: function () { try { return (useAv ? av.getCurrentTime() : video && mine() ? video.currentTime * 1000 : 0) || lastTime; } catch (e) { return lastTime; } },

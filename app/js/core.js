@@ -1322,6 +1322,9 @@
            of channels could not be told from one out of memory): the TV's free memory, and the page's own */
         function memNow() {
             var out = [];
+            /* (3.8.15, reports 534 and 535, Android 9: closed without a word) an Android too: its report gave the memory of the
+               next start only, once the app that filled it was gone */
+            try { if (TV.ANDROID && global.APLAndroid.memory) { var am = JSON.parse(global.APLAndroid.memory() || "{}"); if (am.total > 0) out.push("free " + am.free + " of " + am.total + " MB"); } } catch (e) {}
             try { if (global.tizen && tizen.systeminfo && tizen.systeminfo.getAvailableMemory) out.push("free " + Math.round(tizen.systeminfo.getAvailableMemory() / 1048576) + " MB"); } catch (e) {}
             try { var pm = global.performance && performance.memory; if (pm && pm.usedJSHeapSize) out.push("page " + Math.round(pm.usedJSHeapSize / 1048576) + " of " + Math.round(pm.jsHeapSizeLimit / 1048576) + " MB"); } catch (e) {}
             return out.join(", ");
@@ -1339,7 +1342,7 @@
                    (2.5) key: the last key; back: when APL TV came back in front; n: the lines written so far; shell: above */
                 var idle = Date.now() - Math.max(TV.keyAt || 0, started), saver = !!(TV.saver && TV.saver.isShown && TV.saver.isShown());
                 o = { v: 1, started: started, at: Date.now(), shown: !TV.pageHidden() && !away, end: end, version: TV.VERSION || "",
-                    idle: idle, saver: saver, away: away, mem: TV.ANDROID ? "" : memNow(), shell: shell, key: TV.keyCode || 0, back: backAt, n: TV.logTotal || 0, yt: ytOn,
+                    idle: idle, saver: saver, away: away, mem: memNow(), shell: shell, key: TV.keyCode || 0, back: backAt, n: TV.logTotal || 0, yt: ytOn,
                     screen: TV.shell && TV.shell.current ? String(TV.shell.current() || "") : "", playing: playing(), paused: (wasPaused = paused()), vid: vid, lines: logs.slice(-150) };
                 global.localStorage.setItem(KEY, JSON.stringify(o));
             } catch (e) {}

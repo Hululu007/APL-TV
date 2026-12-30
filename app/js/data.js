@@ -1275,6 +1275,13 @@
             if (!h) return null;
             if (h.packed !== 3) { if (h.packed) resaveSoon[key] = kind; return unpackLater(h, kind, id).then(function (p) { return p && capItems(id, kind, p, key); }); }
             if (h.cc && !h.capped && smallSrc(id) && h.n > partQuota(id, kind, h.n)) return capRead(key, kind, id, h);
+            /* (3.8.15, crash reports 537 and 539) chosen for a bigger limit than today's: an LG says its memory from its second
+               start on (js/helper.js learn), so a big playlist loaded at the first one kept 200,000 titles for good on a TV of
+               1.2 GB, which closed at each start. Chosen again from the ones saved, and saved so once the screen is calm */
+            if (h.cc && h.capped && h.capped.helper && smallSrc(id) && h.n > partQuota(id, kind, h.capped.n) * 1.1) return capRead(key, kind, id, h).then(function (p) {
+                if (p && p.items.length < h.n * 0.9) resaveSoon[key] = kind;
+                return p;
+            });
             var fn = unrow(h, kind, id), list = [], k = 0;
             return (function next() {
                 if (k >= h.parts) {
@@ -1293,7 +1300,7 @@
         Object.keys(resaveSoon).forEach(function (key) {
             var kind = resaveSoon[key], id = key.slice(key.indexOf(":") + 1), c = cats[id];
             delete resaveSoon[key];
-            if (c && c[kind] && c[kind].items && c[kind].items.length && !c[kind].capped && !saving[id]) whenQuiet(function () {
+            if (c && c[kind] && c[kind].items && c[kind].items.length && (!c[kind].capped || c[kind].capped.helper) && !saving[id]) whenQuiet(function () {
                 saveVod(key, c[kind], kind, id).then(function (ok) { TV.log("saved copy of " + kind + " in parts: " + (ok !== false)); });
             });
         });
@@ -1304,7 +1311,7 @@
        fit) and the titles you keep (My List, Continue Watching, the ones you liked) always; the others stay in the saved
        copy, all of it: a category's page reads them there when it opens (moreOf), Search looks there too (searchMore).
        Said once in the playlist's line in Settings (js/settings.js, D.cappedOf). */
-    var capOn = false;
+    var capOn = false, lean = null;
     function capBudget() {
         var t = +TV.load("titleCapTest", 0);           // a number of titles, to try it on a computer
         if (t > 0) return t;
@@ -1314,6 +1321,10 @@
         /* (3.6, crash report #455) a box of 0.45 GB, half the memory of the smallest one seen before: closed during a film,
            with 93,564 titles held. 30,000 there, the helper answers for the others as above */
         if (TV.ANDROID && !TV.TOUCH && TV.RAM_EXACT && TV.RAM_MB < 700) return 30000;
+        /* (3.8.15, crash reports 181 and 539) little memory, and closed twice already within a day (js/crash.js): 40,000 for this
+           time, the same titles are found through the helper or the saved copy. A TV that closed at each start stayed so */
+        if (lean === null) lean = !!TV.SMALL && (TV.load("stops", null) || []).filter(function (x) { return Date.now() - x < 86400000; }).length >= 2;
+        if (lean) return 40000;
         if (TV.LOW_RAM) return 100000;
         /* (3.6, crash report #448) an Android phone or tablet of 4 GB or less: 303,000 titles were all held there, with no
            limit, and Android stopped the page half a minute after the start. 120,000: 110 MB less for 400,000 titles */
@@ -1457,8 +1468,10 @@
             adds = null;
             return eachRow(key, h, function (r) { if (keep(catOfRow(r), r[ap], pin[id + "|" + r[0]])) out.push(fn(r)); }).then(function (ok2) {
                 if (!ok2) return null;
-                capNote(id, kind, h.n, out.length, q);
+                var hc = h.capped;                                               // the newest of a playlist its helper keeps whole: it still answers for all the others
+                capNote(id, kind, hc ? hc.n : h.n, out.length, q);
                 TV.log("saved " + kind + " read to fit in " + (Date.now() - t0) + " ms");
+                if (hc) return { cats: h.cats, items: out, capped: { n: hc.n, helper: hc.helper, total: hc.total || {}, key: key } };
                 return { cats: h.cats, items: out, capped: { n: h.n, key: key, total: totalsOf(h.cats, cnt) } };
             });
         });

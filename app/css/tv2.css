@@ -296,6 +296,7 @@ html body.guide-glass .guide__tick, html body.guide-glass .guide__desc { color: 
 /* the red line of the time: under the hours, and behind the programs' names (it ran through both) */
 .guide__now { opacity: 1; z-index: 0; top: 44px; }
 .guide__body { z-index: 1; }
+.guide__slide { position: absolute; left: 0; top: 0; right: 0; bottom: 0; will-change: transform; }          /* (3.8.15) js/guide.js: the hours under a finger */
 
 /* No picture yet (just arrived): the soft backdrop, until the channel starts */
 .in-live .bg, .in-guide .bg { opacity: 1; }

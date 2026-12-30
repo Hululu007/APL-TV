@@ -121,19 +121,23 @@
     function drawRuler() {
         sizeGrid();
         ruler.innerHTML = "";
-        for (var m = 0; m <= SPAN_MIN; m += 30) {
+        var into = pan ? slide(ruler) : ruler;
+        for (var m = -padA; m <= SPAN_MIN + padB; m += 30) {
             var tk = el("div", "guide__tick", TV.hhmm(t0 + m * 60000));
             TV.start(tk, (m * PX_MIN) + "px");
-            ruler.appendChild(tk);
+            into.appendChild(tk);
         }
-        var nx = xOf(Date.now());
+        drawNow();
+    }
+    function drawNow() {
+        var nx = xOf(Date.now()) - hx;
         nowLine.style.display = nx >= 0 && nx <= GRID_W ? "" : "none";
         TV.start(nowLine, (CH_W + nx) + "px");
     }
 
     function progsOf(ch) {
-        var from = t0, to = t0 + SPAN_MIN * 60000;
-        if (from < Date.now() - 2 * 3600000 && TV.epg.wantPast && TV.catchup && TV.catchup.archOf(ch).arch) TV.epg.wantPast(ch);     // back in a replay: its past days
+        var from = t0 - padA * 60000, to = t0 + (SPAN_MIN + padB) * 60000, seen = t0 + (pan ? Math.min(hx, pan.to) / PX_MIN * 60000 : 0);
+        if (seen < Date.now() - 2 * 3600000 && TV.epg.wantPast && TV.catchup && TV.catchup.archOf(ch).arch) TV.epg.wantPast(ch);     // back in a replay: its past days
         var list = TV.epg.range(ch, from - 3600000, to);
         if (!list.length) return [[from, to, T("No information"), "", true]];
         var out = [], t = from;
@@ -148,6 +152,126 @@
     }
 
     // (2.0) from, to: the rows on a glide's way (js/touch.js), made before it starts; else ABOVE to 6 below the focus
+    // a program's cell at its place, its text for its width: one line, two, its hours where there is room for them
+    function setCell(c, x, w) {
+        if (c._at !== x) { c._at = x; TV.start(c, x + "px"); }
+        if (c._w === w) return;
+        c._w = w; c.style.width = w + "px";
+        var p = c._p, fresh = c._fresh, two = w > 220, tiny = w < 60, line = !p[4] && (w > 150 || fresh), hrs = w > (fresh ? 150 + roomNew() : 150);
+        var k = two + "|" + tiny + "|" + line + "|" + hrs;
+        if (c._kind === k) return;
+        c._kind = k;
+        c.classList.toggle("is-tiny", tiny); c.classList.toggle("is-two", two);
+        c.innerHTML = "<div class='gcell__t'>" + (c._bell ? "<span class='gcell__bell'>" + TV.icon("bell", 20) + "</span>" : "") + esc(p[2] || "") + "</div>" + (line ? "<div class='gcell__h'>" + (fresh ? "<span class='gcell__new'>" + esc(T("NEW")) + "</span>" : "") + (hrs ? TV.hhmm(p[0]) + " – " + TV.hhmm(p[1]) : "") + "</div>" : "");
+    }
+
+    /* (3.8.15, issue 254) The hours under a finger (js/touch.js): the grid follows it to the side, goes on by itself once
+       let go, faster or slower as the swipe was, and stops on a half hour. Meanwhile the programs of the hours around are
+       made too (padA, padB: minutes before and after those on screen), in a part of each row that moves (hx: how far, in
+       pixels, from t0); the cells cut by an edge keep their text in sight, as in the still grid. */
+    var STEP = 30 * 60000, pan = null, hx = 0, padA = 0, padB = 0, panRaf = 0;
+    function slide(box) {
+        var s = el("div", "guide__slide");
+        s.style.transform = TV.tx(-hx, box);
+        box.appendChild(s); pan.parts.push(s);
+        return s;
+    }
+    function trim(c) {
+        var x = Math.max(c._x, hx), w = Math.min(c._end, hx + GRID_W) - x - 6;
+        if (w < 8) { if (!c._off) { c._off = true; c.style.visibility = "hidden"; } if (c._w === undefined) setCell(c, c._x, c._end - c._x - 6); return; }
+        if (c._off) { c._off = false; c.style.visibility = ""; }
+        setCell(c, x, w);
+    }
+    function panDraw() {
+        var was = natBusy;
+        natBusy = true;                    // (the rows stay where the finger left them)
+        if (pan) pan.parts = [];
+        try { drawRuler(); drawRows(); } finally { natBusy = was; }
+    }
+    function panTo(v) {
+        hx = v;
+        // near the end of what is made: the hours counted from the ones on screen, and those around them made
+        if (hx / PX_MIN < 15 - padA || hx / PX_MIN > padB - 15) {
+            var k = Math.round(hx / PX_MIN / 30), d = k * 30 * PX_MIN;
+            t0 += k * STEP; hx -= d; pan.from -= d; pan.lo -= d; pan.hi -= d; pan.to -= d;
+            padA = padB = panRoom();
+            panDraw();
+            return;
+        }
+        var tf = TV.tx(-hx, rowsEl);
+        pan.parts.forEach(function (s) { s.style.transform = tf; });
+        for (var i in cells) cells[i].forEach(trim);
+        drawNow();
+    }
+    function panRoom() { return Math.ceil(SPAN_MIN / 30) * 30 + 30; }
+    function backOf(ch) {                  // as far back as the channel's replay goes (up to 30 days), else two hours
+        var rc = ch && TV.catchup ? TV.catchup.archOf(ch) : ch;
+        return Math.max(TV.epg.backMs(), rc && rc.arch && TV.catchup && TV.catchup.can(rc, Date.now() - 60000) ? Math.min(30, rc.arch) * 86400000 : 0);
+    }
+    function panLand() {
+        cancelAnimationFrame(panRaf); panRaf = 0;
+        if (!pan) return;
+        var day = pan.day, now = Date.now(), end;
+        t0 += Math.round(hx / PX_MIN / 30) * STEP;
+        pan = null; hx = padA = padB = 0;
+        end = t0 + SPAN_MIN * 60000;
+        if (focusTime < t0 || focusTime > end - 5 * 60000) focusTime = now >= t0 && now < end ? now : t0 + 5 * 60000;
+        panDraw();
+        if (new Date(t0).toDateString() !== day) TV.toast(dayLabel(t0));
+    }
+    var hours = {
+        ready: function () { return visible && !!chans.length && !!root; },
+        // a touch while they still move: they stop there, and the touch does nothing else (nearly still: a tap as well)
+        grab: function () {
+            if (!pan) return false;
+            var left = Math.abs(pan.to - hx);
+            if (panRaf && left > 40) { cancelAnimationFrame(panRaf); panRaf = 0; return true; }
+            panLand();
+            return false;
+        },
+        held: function () { return !!pan && !panRaf; },
+        start: function () {
+            cancelAnimationFrame(panRaf); panRaf = 0;
+            if (!pan) {
+                pan = { parts: [], from: 0, to: 0, lo: 0, hi: 0, day: new Date(t0).toDateString() };
+                padA = padB = panRoom();
+                panDraw();
+            }
+            var now = Date.now(), px = PX_MIN / 60000;
+            pan.from = pan.to = hx;
+            pan.lo = (Math.min(t0, startOfWindow(now - backOf(chans[row]))) - t0) * px;
+            pan.hi = (Math.max(t0, startOfWindow(now), startOfWindow(Math.max(now + TV.epg.aheadMs(), farDay) - (GRID_W - 200) / px)) - t0) * px;
+        },
+        // dx: the finger's way since start, to the right (earlier) or the left (later); past either end it resists
+        move: function (dx) {
+            if (!pan) return;
+            var v = pan.from - dx;
+            pan.to = v = v < pan.lo ? pan.lo + (v - pan.lo) * 0.3 : v > pan.hi ? pan.hi + (v - pan.hi) * 0.3 : v;
+            panTo(v);
+        },
+        // vel: the finger's speed as it was let go, in pixels a millisecond, to later hours when positive
+        end: function (vel) {
+            if (!pan) return;
+            var step = 30 * PX_MIN, far = 360 * PX_MIN, way = hx - pan.from, to = hx + TV.clamp((vel || 0) * 294, -far, far), q = to / step;
+            to = TV.clamp((way > 0 ? Math.ceil(q - 0.25) : way < 0 ? Math.floor(q + 0.25) : Math.round(q)) * step, pan.lo, pan.hi);
+            pan.to = to;
+            // the hours on the way made before it starts
+            var a = Math.ceil(-Math.min(hx, to) / step) * 30 + 30, b = Math.ceil(Math.max(hx, to) / step) * 30 + 30;
+            if (a > padA || b > padB) { padA = Math.max(a, padA); padB = Math.max(b, padB); panDraw(); }
+            var from = hx, D = to - from, tau = vel && D / vel > 0 ? TV.clamp(D / vel, 90, 340) : 110, n = Math.min(5, Math.log(Math.max(2, Math.abs(D)))), t1 = performance.now();
+            if (Math.abs(D) < 0.5) { panLand(); return; }
+            (function frame() {
+                panRaf = requestAnimationFrame(function () {
+                    var t = (performance.now() - t1) / tau;
+                    if (!pan) return;
+                    if (!visible || t >= n) { hx = to; panLand(); return; }
+                    panTo(from + D * (1 - Math.exp(-t)) / (1 - Math.exp(-n)));
+                    frame();
+                });
+            })();
+        }
+    };
+
     var natBusy = false;                  // (2.1) a phone: the rows drawn again because the finger scrolls them
     var madeFrom = 0, madeTo = 0;         // the rows made now: from this one to before that one
     // a phone: the rows in sight, and six more on each side; the focus's own when the list is about to go to it
@@ -174,19 +298,21 @@
             chEl.appendChild(el("div", "grow__txt", (TV.chNum(ch) ? "<div class='grow__num'>" + esc(TV.chNum(ch)) + "</div>" : "") + (names ? "<div class='grow__name'>" + esc(ch.name) + "</div>" : "")));
             r.appendChild(chEl);
             var pr = el("div", "grow__progs");
+            var into = pan ? slide(pr) : pr;
             cells[i] = [];
             // the provider keeps this channel: its past programmes say so (a small replay mark), from how far back
             var ac = TV.catchup ? TV.catchup.archOf(ch) : ch, since = ac.arch && TV.catchup && TV.catchup.can(ch, now - 60000) ? now - Math.min(30, ac.arch) * 86400000 : 0;
             progsOf(ch).forEach(function (p) {
-                var x = Math.max(0, xOf(p[0])), w = Math.min(GRID_W, xOf(p[1])) - x - 6;
+                var x = Math.max(-padA * PX_MIN, xOf(p[0])), end = Math.min(GRID_W + padB * PX_MIN, xOf(p[1])), w = end - x - 6;
                 if (w < 8) return;
-                var c = el("div", "gcell" + (p[4] ? " is-empty" : "") + (p[0] <= now && p[1] > now ? " is-now" : "") + (p[1] <= now ? " is-past" : "") + (w < 60 ? " is-tiny" : w > 220 ? " is-two" : "") +
+                var c = el("div", "gcell" + (p[4] ? " is-empty" : "") + (p[0] <= now && p[1] > now ? " is-now" : "") + (p[1] <= now ? " is-past" : "") +
                                (since && !p[4] && !p[6] && p[1] <= now && p[0] > since ? " has-replay" : ""));
-                var fresh = !p[4] && TV.epg.isNew(p);             // the guide's <new/>: its tag beside the hours, alone in a cell too narrow for them
-                TV.start(c, x + "px"); c.style.width = w + "px";
-                c.innerHTML = "<div class='gcell__t'>" + (!p[4] && p[0] > now && reminded(ch, p) ? "<span class='gcell__bell'>" + TV.icon("bell", 20) + "</span>" : "") + esc(p[2] || (p[4] ? "" : "")) + "</div>" + (!p[4] && (w > 150 || fresh) ? "<div class='gcell__h'>" + (fresh ? "<span class='gcell__new'>" + esc(T("NEW")) + "</span>" : "") + (w > (fresh ? 150 + roomNew() : 150) ? TV.hhmm(p[0]) + " – " + TV.hhmm(p[1]) : "") + "</div>" : "");
+                c._fresh = !p[4] && TV.epg.isNew(p);             // the guide's <new/>: its tag beside the hours, alone in a cell too narrow for them
+                c._bell = !p[4] && p[0] > now && reminded(ch, p);
+                c._x = x; c._end = end;
                 c._p = p;
-                pr.appendChild(c);
+                if (pan) trim(c); else setCell(c, x, w);
+                into.appendChild(c);
                 cells[i].push(c);
             });
             r.appendChild(pr);
@@ -348,6 +474,7 @@
             for (var j = 0; j < chans.length; j++) if (isLast(chans[j])) { row = j; break; }
         }
         if (col) col.used(catId);
+        cancelAnimationFrame(panRaf); panRaf = 0; pan = null; hx = padA = padB = 0;
         t0 = startOfWindow(Date.now());
         focusTime = Date.now();
         scrollY = 0;
@@ -425,6 +552,7 @@
     }
 
     var view = {
+        hours: hours,                 // (3.8.15) a finger to the side over the grid (js/touch.js)
         show: function () {
             TV.bg("");                    // (3.1) the picture of Home's last title stayed behind the channels
             if (!root) build();
@@ -446,7 +574,7 @@
             }
         },
         hide: function (next) {
-            visible = false; clearTimeout(previewTimer); overlay = null;
+            panLand(); visible = false; clearTimeout(previewTimer); overlay = null;
             document.body.classList.remove("in-guide");
             // To Live TV: the channel goes on there (js/live.js finds it playing and keeps it)
             if (next === "live" && TV.live.current()) return;
@@ -465,6 +593,7 @@
         blur: function () { markFocus(); },
         key: function (code) {
             var K = TV.KEY;
+            panLand();
             if (zone === "cat" && col) {
                 if (code === K.CH_LIST) { pickCategory(); return true; }
                 var done = col.key(code); return done === null ? false : done;
@@ -496,8 +625,7 @@
                     pressed();
                     var c = focusedCell(), p = c && c._p;
                     var target = p ? p[0] - 60000 : focusTime - 30 * 60000;
-                    // as far back as the channel's replay goes (up to 30 days), else two hours
-                    var rc = chans[row] && TV.catchup ? TV.catchup.archOf(chans[row]) : chans[row], back = Math.max(TV.epg.backMs(), rc && rc.arch && TV.catchup && TV.catchup.can(rc, Date.now() - 60000) ? Math.min(30, rc.arch) * 86400000 : 0);
+                    var rc = chans[row] && TV.catchup ? TV.catchup.archOf(chans[row]) : chans[row], back = backOf(chans[row]);
                     // (2.4, a user's mail) as far back as it goes: the categories, without going up to the first channel
                     // (3.6) with the column: from what is on now already, on a channel that keeps no replay (nothing to watch before it)
                     if (target < Date.now() - back || (col && !(rc && rc.arch) && !TV.pref("guideBack") && (p ? p[0] : focusTime) <= Date.now())) { if (col) toCategory(); else { TV.sound.tick(); pickCategory(); } return true; }
@@ -676,5 +804,5 @@
     TV.views = TV.views || {};
     TV.views.guide = view;
     // a phone turned while the Guide shows: the grid made again at its new size
-    if (TV.turned) TV.turned(function () { if (visible && root && !!col !== TV.catCol.on()) { layCol(); fillCol(); } else if (col && visible) col.fit(); sizeGrid(); if (visible && root) { drawRuler(); drawRows(); markFocus(); } });
+    if (TV.turned) TV.turned(function () { panLand(); if (visible && root && !!col !== TV.catCol.on()) { layCol(); fillCol(); } else if (col && visible) col.fit(); sizeGrid(); if (visible && root) { drawRuler(); drawRows(); markFocus(); } });
 })(window);

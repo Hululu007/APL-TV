@@ -328,7 +328,7 @@ final class Player {
                     event("buffering", "false");
                 } else if (s == androidx.media3.common.Player.STATE_ENDED) event("ended", null);
             }
-            @Override public void onTimelineChanged(androidx.media3.common.Timeline t, int reason) { place(t); }
+            @Override public void onTimelineChanged(androidx.media3.common.Timeline t, int reason) { place(t); if (onward) ui.post(() -> { if (exo != null) behind(); }); }
             @Override public void onMediaItemTransition(MediaItem m, int reason) {
                 if (!onward || reason != androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return;
                 log("its server closed the channel" + (since == 0 ? "" : " after " + (android.os.SystemClock.elapsedRealtime() - since) / 1000 + " s") + ", it goes on");
@@ -454,8 +454,7 @@ final class Player {
     private long since = 0;
     void goOn() { ui.post(() -> { onward = true; since = 0; }); }
     private void behind() {
-        if (!onward || hlsNow || rolling || !prepared || android.os.SystemClock.elapsedRealtime() - since < Tiles.GO_ON || exo.getPlaybackState() != androidx.media3.common.Player.STATE_READY
-            || exo.getMediaItemCount() != 1 || exo.getDuration() != C.TIME_UNSET || exo.getCurrentManifest() != null) return;
+        if (!onward || hlsNow || rolling || !prepared || android.os.SystemClock.elapsedRealtime() - since < Tiles.GO_ON || !Tiles.goesOn(exo)) return;
         MediaItem m = exo.getCurrentMediaItem();
         if (m == null) return;
         if (auNow) exo.addMediaSource(new androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(http, exAu).createMediaSource(m)); else exo.addMediaItem(m);
