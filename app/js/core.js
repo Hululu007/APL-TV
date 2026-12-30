@@ -95,7 +95,14 @@
                a big playlist */
             if (TV.TIZEN && global.tizen.systeminfo && global.tizen.systeminfo.getTotalMemory) TV.RAM_MB = global.tizen.systeminfo.getTotalMemory() / 1048576 || 0;
             if (TV.WEBOS) TV.RAM_MB = +global.localStorage.getItem("apltv.helperRamMB") || 0;
-            if ((TV.TIZEN || TV.WEBOS) && TV.RAM_MB > 0) { TV.RAM_EXACT = true; return TV.RAM_MB < 1600; }
+            /* (3.9) under 1.9 GB, not 1.6: a Samsung AU7000 says 1,633 MB and an LS03A 1,852, and they closed with 20 to 87 MB
+               free (7 crash reports), with the room of a big TV given to the catalog and the pictures */
+            if ((TV.TIZEN || TV.WEBOS) && TV.RAM_MB > 0) { TV.RAM_EXACT = true; return TV.RAM_MB < 1900; }
+            /* (3.9, crash reports #391 #499 #359) an LG whose helper has not given its memory yet (its first start), or never does (a package
+               from before 2.4.2): run as a big TV. The room its browser gives a page follows the TV's memory: 273 and 326 MB on
+               TVs of 1.2 GB. (Chrome 79 and later: before, the same number for all) */
+            var pm = global.performance && global.performance.memory, cv = +(/Chrome\/(\d+)/.exec(global.navigator.userAgent) || [])[1] || 0;
+            if (TV.WEBOS && cv >= 79 && pm && pm.jsHeapSizeLimit > 0 && pm.jsHeapSizeLimit < 350 * 1048576) return true;
         } catch (e) {}
         return false;
     })();
@@ -845,6 +852,9 @@
        asks it (at most once in 2 minutes) */
     if (TV.TIZEN) (function () {
         var freedAt = 0;
+        /* (3.9, crash reports #481 #487: closed 1 and 8 s after they came back in front, 20 and 25 MB left) a TV with little memory: what
+           can be made again goes as APL TV leaves the screen, the TV's own menus and the video on the return have that room */
+        document.addEventListener("visibilitychange", function () { if (TV.SMALL && TV.pageHidden()) TV.memoryLow(10); });
         setInterval(function () {
             try {
                 if (TV.pageHidden() || !global.tizen.systeminfo || !global.tizen.systeminfo.getAvailableMemory) return;
@@ -852,6 +862,7 @@
                 if (mb > 0 && mb < 90 && Date.now() - freedAt > 120000) {
                     freedAt = Date.now();
                     TV.log("memory: " + Math.round(mb) + " MB free on this TV");
+                    if (mb < 45 && TV.LOW_RAM) TV.save("tightAt", Date.now());          // (3.9) a smaller share for the catalog from the next start (js/data.js capBudget)
                     TV.memoryLow(mb < 50 ? 15 : 10);
                 }
             } catch (e) {}
@@ -899,7 +910,7 @@
         TV.save("smallSet", { tvGuide: TV.pref("tvGuide"), motion: TV.pref("motion") });
         /* (2.1.3) turned on by itself on a TV of 2 to 2.5 GB, or one that proved slow: the guide and its tab stay (what's on
            is what such a TV is watched for; Light Mode keeps fewer public guides, js/epg.js). Turned on by you, or under 1.5 GB: off */
-        if (TV.pref("lightMode") === "on" || TV.LOW_RAM) TV.setPref("tvGuide", false);
+        if (TV.pref("lightMode") === "on" || (TV.LOW_RAM && !(TV.RAM_EXACT && TV.RAM_MB >= 1600))) TV.setPref("tvGuide", false);
         TV.setPref("motion", false);
         TV.smallFirst = true;
     } else if (!TV.SMALL && smallSet) {
@@ -1342,7 +1353,7 @@
                    (2.5) key: the last key; back: when APL TV came back in front; n: the lines written so far; shell: above */
                 var idle = Date.now() - Math.max(TV.keyAt || 0, started), saver = !!(TV.saver && TV.saver.isShown && TV.saver.isShown());
                 o = { v: 1, started: started, at: Date.now(), shown: !TV.pageHidden() && !away, end: end, version: TV.VERSION || "",
-                    idle: idle, saver: saver, away: away, mem: memNow(), shell: shell, key: TV.keyCode || 0, back: backAt, n: TV.logTotal || 0, yt: ytOn,
+                    idle: idle, saver: saver, away: away, mem: memNow(), shell: shell, key: TV.keyCode || 0, held: TV.backHeld ? 1 : undefined, back: backAt, n: TV.logTotal || 0, yt: ytOn,
                     screen: TV.shell && TV.shell.current ? String(TV.shell.current() || "") : "", playing: playing(), paused: (wasPaused = paused()), vid: vid, lines: logs.slice(-150) };
                 global.localStorage.setItem(KEY, JSON.stringify(o));
             } catch (e) {}
@@ -1511,6 +1522,8 @@
             }, function (e) {
                 if (e.old) { old = true; return next(); }
                 if (cut(e)) { gone = gone || e; return next(); }
+                // (3.9, #262) no helper to ask with: what the server said to the page itself is the real answer
+                if (!e.status && status && /^helper unavailable/.test(e.message)) throw refusedError(status, body, opts.provider);
                 if (!REFUSED[e.status] && e.status !== 404) throw e;   // another answer (the network…): that is the real one
                 if (e.status !== 404 || !last.status) last = { status: e.status, body: e.body };   // a refusal says more than a 404
                 return next();

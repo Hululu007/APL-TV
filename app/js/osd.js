@@ -136,6 +136,7 @@
         stillEnd("bar");
         if (!root.classList.contains("is-shown")) whyShown("bar: shown");
         root.classList.add("is-shown");
+        if (skipAside && mode === "vod" && vod && !pip) checkSkip();
         TV.toastRoom();
         clearTimeout(hideTimer);
         /* (2.4) show(0), the bar kept while it is in use (a button walked to, a menu, the cursor): it is asked again
@@ -666,9 +667,11 @@
     function useOS(o, back) {
         os.loadingId = o.id; refreshPop();
         var my = vod;
-        TV.fetchText(o.url, { timeout: 20000 }).then(function (txt) {
+        // (3.9, #259) a file next to the video: its text is here already (js/folders.js)
+        (typeof o.text === "string" ? Promise.resolve(o.text) : TV.fetchText(o.url, { timeout: 20000 })).then(function (txt) {
             if (vod !== my) return;
             var cues = parseSubs(txt);
+            if (typeof o.text === "string") { TV.log("subtitles next to the video: " + txt.length + " characters, " + cues.length + " lines"); o.text = null; }
             os.loadingId = null;
             if (back && (ext || subMem() === "off")) { refreshPop(); return; }        // another choice made while they came
             if (!cues.length) { if (!back) TV.toast(T("These subtitles could not be read.")); refreshPop(); return; }
@@ -1052,7 +1055,7 @@
                 if (all.length > 6 && !(pop && pop.all && pop.all[g.name])) g.list = all.filter(function (e, n) { return n < 5 || isOn(e); });
             g.list.forEach(function (e) {
                 var x = e.x, i = e.i, on = as.from && (cur ? x.link === cur : i === 0);
-                items.push({ label: e.label, value: x.ready ? T("Ready") : "", check: on, run: function () {
+                items.push({ label: e.label, value: TV.stremio.tagOf(x).tag || "", check: on, run: function () {
                     closePop();
                     if (on) return;
                     var pos = TV.player.position(), it = vod.item, ep = vod.ep;
@@ -1109,8 +1112,8 @@
     function pictureItems() {
         var cur = TV.pref("pictureMode") || "fit", shape = TV.player.shape();
         if (cur === "zoom" && !TV.player.canZoom()) cur = "fit";
-        // (2.1.2) a phone: Zoom, the whole screen filled as YouTube does it (two fingers apart in a film, js/osd.js pinch)
-        var zoom = TV.PHONE && TV.player.canZoom() ? [["zoom", T("Zoom to Fill"), T("The whole screen filled, the edges of the picture cut off")]] : [];
+        // (2.1.2) a phone: Zoom, the whole screen filled as YouTube does it (two fingers apart in a film, js/osd.js pinch); (3.9) every screen that can
+        var zoom = TV.player.canZoom() ? [["zoom", T("Zoom to Fill"), T("The whole screen filled, the edges of the picture cut off")]] : [];
         return [["fit", T("Fit to Screen"), T("The whole picture, with black bars if it is not 16:9")]].concat(zoom, [
                 ["fill", T("Fill the Screen"), T("Stretched to the whole screen, no black bars")],
                 ["auto", T("Original Shape"), T("The shape the video asks for: for old 4:3 channels that look squeezed")]]).map(function (m) {
@@ -2123,7 +2126,7 @@
         vidWatch(o);
         o.openT = Date.now(); o.began = false;                 // placeNow
         vod = o; ch = null; tracksDone = false; subsOn = false; scrub = null; vb = null; ext = null; delayMs = 0; os = { state: "idle", list: [] }; nextShown = false;
-        segs = null; skipOn = null; skipDone = {}; srvSegs = null; chapters = null;
+        segs = null; skipOn = null; skipAside = null; skipDone = {}; srvSegs = null; chapters = null;
         var keptDelay = o.ep && o.item ? (TV.load("subDelay", {}) || {})[o.item.id] : 0;
         if (keptDelay) { delayMs = keptDelay; setTimeout(function () { if (vod === o) { TV.player.subtitleDelay(delayMs); TV.log("subtitle delay " + delayMs + " ms, kept for this series"); } }, 2500); }
         if (TV.motion) TV.motion.play(o);
@@ -2736,17 +2739,22 @@
     /* ---------- skip the intro or the recap (IntroDB) ----------
        In the part: "Skip Intro" at the bottom right, OK skips it, Back or Down leaves it there. Automatic (Settings):
        skipped once by itself, with a word on the screen. */
-    var segs = null, skipOn = null, skipDone = {};
+    /* skipAside (Reddit LazyPerspective7454): left with Back, the button was gone for good. It comes back with the bar while its
+       part lasts, without the focus: Up goes to it. */
+    var segs = null, skipOn = null, skipDone = {}, skipAside = null;
     /* (2.3) and your media server's own (srvSegs: they win), with its credits: "Skip Credits" (never skipped by itself:
        it ends the video). The Next Episode card of the last 40 s takes their place. */
     var srvSegs = null;
     function segOf(k) { return (srvSegs && srvSegs[k]) || (k !== "credits" && segs && segs[k]) || null; }
     function checkSkip() {
         if ((!segs && !srvSegs) || scrub) return;
-        var pos = TV.player.position(), now = null;
+        // placeNow: a resumed episode's player says 0 at first, so its opening's button showed for a second (Automatic even left your place)
+        var pos = placeNow(), now = null;
         ["recap", "intro", "credits"].forEach(function (k) { var s = segOf(k); if (!now && s && pos >= s.start && pos < s.end - 2 && !skipDone[k]) now = k; });
         if (now === "credits" && nextEl.classList.contains("is-on")) now = null;
-        if (now && now !== "credits" && TV.pref("skipIntro") === "auto") {
+        if (now !== skipAside) skipAside = null;
+        else if (now && !root.classList.contains("is-shown")) now = null;
+        if (now && now !== "credits" && !skipAside && TV.pref("skipIntro") === "auto") {
             skipDone[now] = true;
             var to = segOf(now).end;
             TV.player.seekTo(to);
@@ -2758,7 +2766,7 @@
         if (!now) { skipEl.classList.remove("is-on"); if (zone === "skip") zone = "track"; return; }
         skipEl.innerHTML = TV.icon("fwd10", 26) + "<span>" + esc(now === "intro" ? T("Skip Intro") : now === "credits" ? T("Skip Credits") : T("Skip Recap")) + "</span>";
         skipEl.classList.add("is-on");
-        if (zone === "track" || zone === "skip") zone = "skip";
+        if (zone === "track" && !skipAside) zone = "skip";
         skipEl.classList.toggle("is-focused", zone === "skip");
     }
     function doSkip() {
@@ -2816,7 +2824,7 @@
         if (!TV.meta.known(it)) TV.meta.lookup(it).then(draw, function () {});
     }
     function hidePause() { pauseOn = false; pausedFor = 0; root.classList.remove("is-pausing"); }
-    function leaveSkip() { if (skipOn) skipDone[skipOn] = true; skipOn = null; skipEl.classList.remove("is-on"); if (zone === "skip") zone = "track"; drawVod(); show(); }
+    function leaveSkip() { if (skipOn) skipAside = skipOn; skipOn = null; skipEl.classList.remove("is-on"); if (zone === "skip") zone = "track"; drawVod(); show(); }
     function nextCard(on) { nextEl.classList.toggle("is-on", on); root.classList.toggle("has-nextcard", on); }
     function dismissNext() { clearInterval(nextTimer); nextCard(false); if (zone === "next") zone = "track"; drawVod(); show(); if (TV.opinions) TV.opinions.drop(vod); }
 
@@ -2932,6 +2940,9 @@
     function pipRect() {
         var F = TV.player.FULL, w = 576, h = 324, m = 48, set = !!(TV.shell && TV.shell.current && TV.shell.current() === "settings");
         PIP = [set ? (TV.RTL ? 1152 : 192) : F[0] + F[2] - w - m, F[1] + F[3] - h - m, w, h];
+        // (3.9, #264) Live TV with its channels in a list: where that page has its picture. Lower, the corner hid the channel's name
+        var box = TV.shell && TV.shell.current && TV.shell.current() === "live" && TV.live && TV.live.box && TV.live.box();
+        if (box) PIP = box;
         return PIP;
     }
     // another page: the corner goes where that page has room
@@ -2982,10 +2993,10 @@
         zone = mode === "live" ? "live" : "track"; iconIndex = 0;
         nextCard(false); skipEl.classList.remove("is-on");
         pip = true;
-        pipRect();
         root.classList.add("is-pip");
         document.body.classList.remove("is-fullscreen");
         document.body.classList.add("has-pip");
+        pipRect();
         pipHole(true);
         pipFrame(true);
         TV.player.setRect(PIP);
@@ -3226,7 +3237,7 @@
     // under the timeline: the buttons folded away, or the tabs (Next Episode…). false: neither
     function under() {
         if (vb && vb.icons.length && folds()) { zone = "icons"; iconIndex = 0; }
-        else if (vb && vb.tabs.length) { zone = "tabs"; tabIndex = (vod.next && vod.prev) || vb.tabDefs[0].id === "before" ? 1 : 0; }
+        else if (vb && vb.tabs.length) { zone = "tabs"; tabIndex = (vod && vod.next && vod.prev) || vb.tabDefs[0].id === "before" ? 1 : 0; }
         else return false;
         TV.sound.tick(); drawVod(); show();
         return true;
@@ -3246,7 +3257,10 @@
         }
         if (zone === "skip") {
             if (TV.isBack(code) || code === K.DOWN) { leaveSkip(); return; }
-            if (code === K.UP) return;
+            if (code === K.UP) {
+                if (shown && !folds() && vb && vb.icons.length) { zone = "icons"; iconIndex = 0; skipEl.classList.remove("is-focused"); TV.sound.tick(); drawVod(); show(); }
+                return;
+            }
             zone = "track"; skipEl.classList.remove("is-focused");          // ◀ ▶ move in the video as usual, the button stays
         }
         if (d >= 0) { jumpTo(d / 10); return; }
@@ -3279,6 +3293,7 @@
             case K.RW: seek(-1, true); return;
             case K.FF: seek(1, true); return;
             case K.UP:
+                if (skipOn && !scrub) { zone = "skip"; skipEl.classList.add("is-focused"); TV.sound.tick(); drawVod(); show(); return; }
                 if (shown && !scrub && !folds() && !(vb && !vb.icons.length)) { zone = "icons"; iconIndex = 0; TV.sound.tick(); drawVod(); show(); return; }
                 drawVod(); show(); return;
             case K.DOWN:

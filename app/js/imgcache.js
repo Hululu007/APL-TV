@@ -208,6 +208,12 @@
         LIMIT = Math.max(5e6, Math.min(LIMIT, total));
         return out.length;
     }
+    // (3.9) memory short: the pictures kept in memory (6 MB at most in Light Mode) go, they are on the screen's storage too
+    if (TV.onMemoryLow) TV.onMemoryLow(function () {
+        var mb = memBytes / 1e6;
+        memList.slice().forEach(forget); memList = [];
+        return mb > 0.5 ? mb.toFixed(1) + " MB of pictures" : "";
+    });
     function clear() {
         info = {}; total = 0; count = 0; noCors = {};
         memList.slice().forEach(forget); memList = [];

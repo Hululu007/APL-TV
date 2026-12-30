@@ -1050,6 +1050,7 @@
                 // (2.4.2) then made to fit this device (its saved copy has all of it)
                 c.movies = capItems(src.id, "movies", c.movies, "catm:" + src.id);
                 c.series = capItems(src.id, "series", c.series, "cats:" + src.id);
+                recut(src.id);
                 return c;
             });
         });
@@ -1312,6 +1313,7 @@
        copy, all of it: a category's page reads them there when it opens (moreOf), Search looks there too (searchMore).
        Said once in the playlist's line in Settings (js/settings.js, D.cappedOf). */
     var capOn = false, lean = null;
+    var GB3 = TV.ANDROID && !TV.TOUCH && !!TV.RAM_EXACT && TV.RAM_MB < 3100;
     function capBudget() {
         var t = +TV.load("titleCapTest", 0);           // a number of titles, to try it on a computer
         if (t > 0) return t;
@@ -1323,14 +1325,28 @@
         if (TV.ANDROID && !TV.TOUCH && TV.RAM_EXACT && TV.RAM_MB < 700) return 30000;
         /* (3.8.15, crash reports 181 and 539) little memory, and closed twice already within a day (js/crash.js): 40,000 for this
            time, the same titles are found through the helper or the saved copy. A TV that closed at each start stayed so */
-        if (lean === null) lean = !!TV.SMALL && (TV.load("stops", null) || []).filter(function (x) { return Date.now() - x < 86400000; }).length >= 2;
+        /* (3.9) and before it closes: a TV that had under 45 MB left in the last ten days (js/core.js, every 30 s), or as it closed (the
+           black box: 5 of 16 such reports were never seen by the first) */
+        if (lean === null && TV.SMALL) (function (p) {
+            var m = /free (\d+) MB/.exec(p && p.shown && !p.end && p.mem || "");
+            if (TV.TIZEN && m && +m[1] < 45) TV.save("tightAt", p.at || Date.now());
+        })(TV.blackbox && TV.blackbox.prev);
+        /* (3.9) the last session's own stop counts too: it was written down only once Home was there, after the lists were read, so a TV
+           that closed before that never counted any (crash report #390). And a TV with Light Mode turned off by hand, or a box of 3 GB
+           (Shields: 8 crash reports), has the rule as well */
+        if (lean === null) (function (p) {
+            var day = (TV.load("stops", null) || []).filter(function (x) { return Date.now() - x < 86400000; }), ago = p ? Date.now() - p.at : -1;
+            if (p && p.v === 1 && p.shown && !p.end && !p.saver && !p.away && !p.paused && ago >= 0 && ago < 600000 && !day.some(function (x) { return Math.abs(x - p.at) < 90000; })) { day.push(p.at); TV.save("stops", day.slice(-20)); }
+            lean = !!(TV.SMALL || TV.AUTO_LIGHT || GB3) && (Date.now() - (+TV.load("tightAt", 0) || 0) < 10 * 86400000 || day.length >= 2);
+        })(TV.blackbox && TV.blackbox.prev);
         if (lean) return 40000;
         if (TV.LOW_RAM) return 100000;
         /* (3.6, crash report #448) an Android phone or tablet of 4 GB or less: 303,000 titles were all held there, with no
            limit, and Android stopped the page half a minute after the start. 120,000: 110 MB less for 400,000 titles */
         if (TV.ANDROID && TV.TOUCH && TV.RAM_EXACT && TV.RAM_MB < 4300) return 120000;
         if (TV.TOUCH || !TV.LIGHT_HERE) return Infinity;
-        return 200000;
+        // (3.9, crash reports #388 #419 #550 #555) an Android TV of 3 GB: 200,000 titles and its memory full (2 to 41 MB of swap left)
+        return GB3 ? 120000 : 200000;
     }
     // this playlist's movies (or series) share of it: as many as its share of all the titles of the playlists in use (n:
     // this part's own, as it is now; other: its series' (movies') number when known here, as at its first loading)
@@ -1417,7 +1433,14 @@
         // the helper kept them for nothing (all of them fit): its copy goes
         if (st && !(l && l.length > Q)) TV.helper.xq({ store: st, op: "drop" }, kind);
         if (!l || !(l.length > Q)) return part;
-        var idx = {}, nc = part.cats.length, cnt = [], i, ci = new Array(l.length);
+        var cut = cutTo(part, Q);
+        capNote(srcId, kind, l.length, cut.items.length, cut.q);
+        // (the helper's copy, when it kept them, answers for the others; else the saved copy)
+        return { cats: part.cats, items: cut.items, capped: { n: l.length, key: key, helper: st || undefined, total: totalsOf(part.cats, cut.cnt) } };
+    }
+    // the newest of each category, Q in all, and the titles you keep
+    function cutTo(part, Q) {
+        var l = part.items, idx = {}, nc = part.cats.length, cnt = [], i, ci = new Array(l.length);
         part.cats.forEach(function (c, j) { idx[c.id] = j; cnt[j] = 0; });
         cnt[nc] = 0;
         for (i = 0; i < l.length; i++) { var j = idx[l[i].cat]; ci[i] = j === undefined ? nc : j; cnt[ci[i]]++; }
@@ -1425,9 +1448,27 @@
         for (i = 0; i < l.length; i++) if (cnt[ci[i]] > q) (adds[ci[i]] = adds[ci[i]] || []).push(+l[i].added || 0);
         var keep = cutter(cnt, q, adds), pin = keptIds(), out = [];
         for (i = 0; i < l.length; i++) if (keep(ci[i], l[i].added, pin[l[i].id])) out.push(l[i]);
-        capNote(srcId, kind, l.length, out.length, q);
-        // (the helper's copy, when it kept them, answers for the others; else the saved copy)
-        return { cats: part.cats, items: out, capped: { n: l.length, key: key, helper: st || undefined, total: totalsOf(part.cats, cnt) } };
+        return { items: out, cnt: cnt, q: q };
+    }
+    /* (3.9, crash report #550: 285,987 titles held on a Shield where 200,000 is the most) A playlist added, or read again: it was cut to
+       its share, the ones already in memory kept the bigger share they had before it, until the next start. Cut again too, when they
+       hold a tenth more than their share. The others stay where they are read from: the helper, or their saved copy (whole) */
+    function recut(but) {
+        if (!isFinite(capBudget())) return;
+        Object.keys(cats).forEach(function (id) {
+            if (id === but || !cats[id] || cats[id].unfinished || saving[id] || !smallSrc(id)) return;
+            ["movies", "series"].forEach(function (kind) {
+                var part = cats[id][kind], cap = part && part.capped, l = part && part.items, n, Q, cut;
+                if (!l || !l.length) return;
+                n = cap ? cap.n : l.length; Q = partQuota(id, kind, n);
+                if (!(l.length > Q * 1.1)) return;
+                cut = cutTo(part, Q);
+                if (cut.items.length >= l.length) return;
+                capOn = true;
+                TV.log("a playlist more: " + cut.items.length + " of the " + l.length + " " + kind + " held of another one stay in memory (its share of " + capBudget() + ")");
+                cats[id][kind] = { cats: part.cats, items: cut.items, capped: cap || { n: n, key: (kind === "movies" ? "catm:" : "cats:") + id, total: totalsOf(part.cats, cut.cnt) } };
+            });
+        });
     }
     // where a saved row (version 3) has its category and its date
     function rowAt(kind, f) {

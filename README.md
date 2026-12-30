@@ -49,6 +49,8 @@ Then add your playlist: on a TV, APL TV shows a QR code and you type your link o
 
 - **A lighter page for each movie and series**: Play, then every button on one line, round ones with their sign and their name under the one you are on. The words are one setting away (Settings › Display › Appearance).
 - **Choose the stream of a match**: when a Stremio addon gives several for a live channel or a match, **Versions** in the player lists them.
+- **Zoom to Fill**, in Picture Size: a wide movie or an old 4:3 show fills the screen without being stretched, its edges cut (LG, Android, computers and phones; on a Samsung, only where its player can crop the picture).
+- **How many people share a torrent** is written next to each version, and the subtitle files of a Plex, Jellyfin or Emby server open on TVs too.
 - **Going back in live TV**: the bar shows the channel's own time of day, how far behind live you are and what was on then. In a replay, **Previous Program** and **Next Program**, and the next one can follow by itself.
 - **With APL Launcher**: the home screen by the same maker shows your favorite channels with what is on, finds your channels in its Search and, if you say yes, shares its profiles with APL TV (see [below](#from-the-maker-of-apl-launcher)).
 - **LG's Magic Remote**: point at anything and press OK; the wheel scrolls every page and list, and a long press opens the same menus.

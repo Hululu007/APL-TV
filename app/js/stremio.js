@@ -904,6 +904,14 @@
         return out;
     }
     function sizeOf(t) { var m = t.match(/(\d+(?:[.,]\d+)?)\s*(GB|GiB|MB|MiB|Go|Mo)\b/i); return m ? m[1].replace(",", ".") + " " + m[2].replace(/i?B$/i, "B").replace(/^G.*/i, "GB").replace(/^M.*/i, "MB") : ""; }
+    // (3.9, #263) how many people share a torrent, as the addon says it (-1: it does not): in Versions, at the right of the line
+    function seedsOf(t) { var m = /(?:👤|👥|🌱)\s*(\d+)/.exec(t) || /\bseed(?:er)?s?\s*[:=]\s*(\d+)/i.exec(t); return m ? +m[1] : -1; }
+    // the word at the right of a version: what your debrid service has already, else a torrent's seeders
+    function tagOf(x) {
+        if (x.ready) return { tag: T("Ready") };
+        var n = x.s && x.s.infoHash && !x.s.url ? seedsOf(textOf(x)) : -1;
+        return n < 0 ? {} : { tag: n === 1 ? T("1 seeder") : T("{n} seeders", { n: n }), value: true };
+    }
     function gigs(t) { var z = sizeOf(t), n = parseFloat(z); return !z ? 0 : /MB/.test(z) ? n / 1024 : n; }
     function score(x) {
         var t = textOf(x), q = qualityOf(t), n = 0;
@@ -923,7 +931,7 @@
             if (/\b(dolby[ ._-]?vision|dovi)\b|(^|[ ._\-\[(])dv([ ._\-\])]|$)/i.test(t)) n -= 12;
         }
         // a torrent: more seeders, a faster start (Torrentio's 👤 count)
-        if (x.s.infoHash && !x.s.url) { var sd = t.match(/👤\s*(\d+)/); n += sd ? Math.min(10, Math.round(Math.log(+sd[1] + 1) / Math.LN2)) : 0; if (sd && +sd[1] < 3) n -= 8; }
+        if (x.s.infoHash && !x.s.url) { var sd = seedsOf(t); n += sd > 0 ? Math.min(10, Math.round(Math.log(sd + 1) / Math.LN2)) : 0; if (sd >= 0 && sd < 3) n -= 8; }
         return n;
     }
     /* (2.0) Your languages (Settings, Audio and Subtitles) choose the version by themselves: "Japanese sound, French
@@ -1429,7 +1437,7 @@
         }).catch(function (e) { libAt = Date.now() + LIB_FAIL_MS - LIB_MS; TV.log("stremio library: not read (" + ((e && e.message) || e) + ")"); return false; });
     }
 
-    TV.stremio = { ahead: ahead, byAddon: byAddon, libWatch: libWatch, libFresh: libFresh, uncache: uncache, foundFor: foundFor, reset: reset, filterPage: filterPage, filtersOn: filtersOn, load: load, seriesInfo: seriesInfo, info: info, resolve: resolve, versions: versions, sources: sources, now: now, only: only, gaveIt: gaveIt, leave: leave, choose: choose, chosen: chosenOf,
+    TV.stremio = { ahead: ahead, tagOf: tagOf, byAddon: byAddon, libWatch: libWatch, libFresh: libFresh, uncache: uncache, foundFor: foundFor, reset: reset, filterPage: filterPage, filtersOn: filtersOn, load: load, seriesInfo: seriesInfo, info: info, resolve: resolve, versions: versions, sources: sources, now: now, only: only, gaveIt: gaveIt, leave: leave, choose: choose, chosen: chosenOf,
                    link: { create: linkCreate, read: linkRead }, user: user, serverOf: serverOf, engine: engine, engineReady: engineReady, stremioInstalled: stremioInstalled, openStremio: openStremio,
                    addons: addons, install: install, remove: remove, move: move, catalog: catalog, kinds: kinds, configurable: configurable,
                    configureUrl: configureUrl, isAddonUrl: isAddonUrl, addonUrl: addonUrl, search: search, page: page,

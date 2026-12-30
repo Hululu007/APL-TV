@@ -532,9 +532,11 @@
             var at = shaped(TV.margins ? TV.margins.rect(rect, FULL) : rect);
             // (2.4) the window may not be 16:9 any more. (3.8.11, #255) Before its place, which so has the last word
             if (wide169 && TV.TIZEN) applyPicture();
+            else if (!TV.PHONE && TV.pref("pictureMode") === "zoom") applyPicture();
             try { av.setDisplayRect(at[0], at[1], at[2], at[3]); } catch (e) { TV.log("setDisplayRect: " + e.message); }
         } else if (video) {
             var on = shaped(rect);
+            if (!TV.PHONE && TV.pref("pictureMode") === "zoom") applyPicture();            // (3.9) full screen only
             video.style.left = on[0] + "px"; video.style.top = on[1] + "px";
             video.style.width = on[2] + "px"; video.style.height = on[3] + "px";
         }
@@ -544,9 +546,28 @@
     var METHODS = { fit: "PLAYER_DISPLAY_MODE_LETTER_BOX", fill: "PLAYER_DISPLAY_MODE_FULL_SCREEN", auto: "PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO", zoom: "PLAYER_DISPLAY_MODE_ZOOM" };
     /* (2.1.2) Zoom: the picture fills the whole screen of a phone, its edges cut off, as YouTube's pinch (Fill the Screen
        stretches it). The phone apps' players from 2.1.2 do it (APLAndroid.canZoom: iOS past the 16:9 stage of a video
-       held sideways, Android's ExoPlayer); a page's own <video> with object-fit: cover. Elsewhere: Fit */
+       held sideways, Android's ExoPlayer); a page's own <video> with object-fit: cover. Elsewhere: Fit.
+       (3.9) TVs and computers too, full screen (a window of a page keeps the whole picture). Samsung's player has no zoom: it
+       has a part of the picture to show (setVideoRoi, Tizen 6 and later), that Samsung's guide keeps for its shop screens. Asked
+       for the whole picture once, while a video plays: a TV that refuses never offers Zoom */
+    var roi = null, roiSet = false, picW = 0, picH = 0;
+    function roiOk() {
+        if (roi !== null) return roi;
+        if (!av || typeof av.setVideoRoi !== "function") return (roi = false);
+        try {
+            if (!/PLAYING|PAUSED/.test(av.getState())) return false;                      // nothing plays: not known yet
+            av.setVideoRoi(0, 0, 1, 1); roi = true;
+        } catch (e) { roi = false; TV.log("Samsung picture: no zoom on this TV (" + (e.name || e.message) + ")"); }
+        return roi;
+    }
+    function samsungZoom(on) {
+        if (!on && !roiSet) return;
+        var a = picW / picH, s = 16 / 9, w = on && a > s ? s / a : 1, h = on && a < s ? a / s : 1;
+        try { av.setVideoRoi((1 - w) / 2, (1 - h) / 2, w, h); roiSet = w < 1 || h < 1; } catch (e) { roi = false; roiSet = false; TV.log("Samsung zoom: " + (e.name || e.message)); }
+    }
     function canZoom() {
-        if (!useAv) return !!TV.PHONE;
+        if (!useAv) return true;
+        if (TV.TIZEN) return roiOk();
         try { return !!(global.APLAndroid && typeof APLAndroid.canZoom === "function" && APLAndroid.canZoom()); } catch (e) { return false; }
     }
     /* (2.4, mail from a Samsung owner: ghosting and double images on movement, the same stream smooth in other apps)
@@ -573,6 +594,7 @@
     function samsungPicture(si) {
         if (!TV.TIZEN || !cur) return;
         wide169 = !!(si && is169(si.w, si.h));
+        picW = si && si.w || 0; picH = si && si.h || 0;
         if (wide169) place(cur.opts && cur.opts.rect); else applyPicture();
         var mode = METHODS[TV.pref("pictureMode")] ? TV.pref("pictureMode") : "fit", at = TV.margins && rect ? TV.margins.rect(rect, FULL) : rect || FULL;
         var full = at[0] <= 0 && at[1] <= 0 && at[2] >= FULL[2] && at[3] >= FULL[3];
@@ -584,7 +606,12 @@
         var mode = METHODS[TV.pref("pictureMode")] ? TV.pref("pictureMode") : "fit";
         // (2.1.2) the zoom fills a screen held sideways, as YouTube's: upright, a 16:9 picture cut to a tall screen would
         // keep a third of it, so it is shown whole there and zooms again once turned (TV.turned below)
-        if (mode === "zoom" && (!canZoom() || TV.PORTRAIT)) mode = "fit";
+        if (mode === "zoom" && (!canZoom() || TV.PORTRAIT || (!TV.PHONE && rect && rect[2] < FULL[2]))) mode = "fit";
+        if (useAv && TV.TIZEN) {
+            var part = mode === "zoom" && !shape && picW > 0 && picH > 0;
+            samsungZoom(part);
+            if (mode === "zoom") mode = "fit";                    // the part it shows fills the screen by itself
+        }
         if (useAv) {
             try { av.setDisplayMethod(displayMethod(mode)); } catch (e) {
                 TV.log("picture " + mode + ": " + e.message);
@@ -965,6 +992,14 @@
             if (o._mk) { var mkUrl = o._mk.url; o._mkTried = false; if (viaHelper(mkUrl, o)) return; }      // (2.4.5) its reader made again, where it was
             // (2.4, #134) a link that sends the player on (RAI's relinker): asked again, the stream's token runs out
             if (o._hop) { rehop(c); return; }
+            /* (3.9, report #400) a video that comes from the helper (a torrent, a playlist that goes through it), and the helper stopped:
+               its dead address was opened five times. The helper is started again first; it may answer on another port */
+            if (/^http:\/\/(127\.0\.0\.1|localhost):876\d\//.test(c.url) && TV.helper && TV.helper.ready && TV.helper.base) {
+                if (o._add) { addOpen(o._add, o, true); return; }
+                TV.helper.ready().then(function () { if (cur === c) open(c.url.replace(/^http:\/\/[^\/]+/, TV.helper.base()), o, true); },
+                                       function () { if (cur === c) open(c.url, o, true); });
+                return;
+            }
             open(c.url, o, true);
         }, wait);
     }
@@ -1484,7 +1519,9 @@
                     if (!cur || cur.token !== my) return;
                     if (TV.DEV && Math.floor(ms / 5000) !== Math.floor(lastTime / 5000)) TV.log("playing " + (ms / 1000).toFixed(1) + " s, " + av.getState());
                     if (!started) {
-                        started = true; goodSince = Date.now();
+                        /* (3.9, crash report #554: 8 times in one evening) the first picture is a movement too: its time is 0 most of the
+                           time, the one the count began with, so a channel slow to come was opened again a second after its picture */
+                        started = true; goodSince = tickAt = Date.now();
                         var si = streamInfo();
                         if (si) TV.log("picture " + si.w + "x" + si.h + " " + si.codec + " " + si.fps + "fps");
                         startLog();
@@ -1518,7 +1555,12 @@
                     TV.log("avplay error " + type);
                     /* (2.0) the same failure said again once its prepare failed and a new try is planned: that try stays.
                        It gave up at once (M8 07/12: the toast said "APL TV keeps trying", then "This video cannot be played") */
-                    if (retrying === cur) return;
+                    if (retrying === cur) {
+                        /* (3.9, report #294) unless what follows says that this TV does not play the format: a movie was opened twice more
+                           for nothing (its first prepare had failed without saying why) */
+                        if (!/NOT_SUPPORTED_FORMAT/.test(String(type)) || started || opts.live || opts.uhd || opts._try2k || opts._orig || opts._add || opts._mk) return;
+                        clearTimeout(retryTimer); retrying = null;
+                    }
                     // (2.4) a 4K picture this screen doesn't play any more (TV.noUhd hard): no tries, js/live.js takes an HD copy
                     if (/^UHD_BLOCKED/.test(String(type))) { fail(String(type)); return; }
                     if (opts._mk && !started) { boxFailed(opts); return; }           // (2.4.5)
@@ -2088,7 +2130,10 @@
        until the TV was restarted (#27, a 2021 AU7000 on Tizen 6.0). Back in front, the video opens again where it
        was, paused if it was; a channel starts again live; a portal's link is asked again. */
     var shelved = null;
+    var backTimer = null;
     function shelve() {
+        clearTimeout(backTimer);
+        if (shelved) return;                       // (3.9) hidden again before it was opened again: as it was left
         var st = "NONE";
         try { st = av.getState(); } catch (e) {}
         clearTimeout(watchdog); clearTimeout(retryTimer);
@@ -2109,7 +2154,6 @@
         TV.log("back in front: the " + (c.opts.live ? "channel" : "video") + " opens again");
         attempts = 0;
         c.opts._paused = s.paused;
-        emit("onReconnect", 0);
         /* a link still being asked for (Stremio's app opened for its engine hides APL TV for a few seconds) is asked
            again; a portal's link, which lasts a short time only, too */
         var again = /^(stalker|media|stremio|free):/.test(c.url) ? c.url : /^stalker:/.test(c.opts._via || "") ? c.opts._via : "";
@@ -2132,7 +2176,12 @@
             else if (useAv) { try { av.suspend(); } catch (e) {} }
             else if (video && TV.WEBOS) { try { video.pause(); } catch (e) {} }
         } else if (!document.hidden && cur && useAv && shelved) {
-            unshelve();
+            /* (3.9, crash reports #231 #337 #481 #487) 5 of the 15 returns in the reports closed APL TV within 15 s: the TV was still putting
+               the other app away when the decoder was asked for. The spinner at once, the video a moment later */
+            var c0 = cur;
+            emit("onReconnect", 0);
+            clearTimeout(backTimer);
+            backTimer = setTimeout(function () { if (!document.hidden && shelved && cur === c0) unshelve(); }, 1200);
         } else if (!document.hidden && cur && useAv && !TV.TIZEN) {
             if (!(hiddenAt && now - hiddenAt > 30000 && now - backAt > 10000 && backLive(now - hiddenAt))) { try { av.restore(); } catch (e) {} }
         } else if (!document.hidden && cur && video && TV.WEBOS) {

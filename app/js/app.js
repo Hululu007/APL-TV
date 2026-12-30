@@ -11,7 +11,7 @@
     "use strict";
 
     var TV = global.TV, el = TV.el, esc = TV.esc, T = TV.t, D = TV.data;
-    TV.VERSION = "3.8.15";
+    TV.VERSION = "3.9.0";
     // a store's package (TV.STORE): no price nor link to buy elsewhere, the stores' rule
     TV.DONATE = TV.STORE ? "" : "https://aplsuite.com/supporter";     // (2.2.1) the Supporter page (Settings > About, the note now and then), was Ko-fi
     var BASE = [
@@ -932,10 +932,11 @@
     /* (2.4.5, crash report #329) the same for a Samsung of 2018 to 2020 installed with 2.0 to 2.1.2: that version's helper
        doesn't start there at all (an old Node), so it never replaced itself either */
     setTimeout(function () { if (TV.TIZEN && TV.helperBroken) tellOldHelper("broken"); }, 60000);
+    TV.onHelperBroken = function () { tellOldHelper("broken"); };                     // (3.9, #262)
     function tellOldHelper(v, android) {
         // (3.8.8) told once more when its new movies can't come at all (js/data.js vodStuck): "slower" did not say it
         var stuck = !android && v !== "broken" && !!TV.load("vodStuck", 0), told = String(v) + (stuck ? "+" : "");
-        if (TV.pref("oldHelperTold") === told) return;
+        if (TV.pref("oldHelperTold") === told || (v === "broken" && TV.helper && TV.helper.answered())) return;       // (it came in the end)
         if (busy() || TV.topNav() !== screen || TV.$("alert").classList.contains("is-open")) { setTimeout(function () { tellOldHelper(v, android); }, 60000); return; }
         TV.setPref("oldHelperTold", told);
         TV.log("told: install APL TV once again (helper " + v + ")");

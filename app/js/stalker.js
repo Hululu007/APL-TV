@@ -842,6 +842,11 @@
            videos sit on a server that only lets a video player in: each way that gave a link is asked again under the
            players' names alone, a new link each time (it can be good once). The name let in is kept for this portal and
            comes first next time. Nothing more is asked when a MAG way works. */
+        /* (3.9, #261) Every link the portal made was answered 404 by its video server, whatever the name: the file is not there.
+           It was played all the same, asked again for about 2 minutes, then a word on the connection. Said at once instead.
+           (The file's own address, without the portal's key, is refused in its own way: not counted.) */
+        var asked = 0, missing = 0;
+        function counted(mk, st) { if (mk.once) return; asked++; if (st === 404 || st === 410) missing++; }
         var gave = [], names = vidNames(), kept = (TV.load("portalVid", {}) || {})[src.id];
         if (kept) sets.unshift([nameOf(kept), { "User-Agent": kept }]);
         function asPlayers() {
@@ -855,6 +860,7 @@
                     return link ? TV.helper.relay(link, id, hd).then(function (u) {
                         return status(u).then(function (st) {
                             TV.log("stalker: " + mk.name + ", as " + nameOf(ua) + ": " + said(st));
+                            counted(mk, st);
                             if (st !== 200 && st !== 206) return next();
                             var m = TV.load("portalVid", {}) || {}; m[src.id] = ua; TV.save("portalVid", m);
                             if (mk.once) return u;
@@ -871,6 +877,10 @@
                 if (!relay || relayOld) return relay ? viaRelay(src, first) : first;
                 return asPlayers().then(function (u) {
                     if (u) return u;
+                    if (asked > 2 && missing === asked) {
+                        TV.log("stalker: this video is not on its server: every link the portal made for it answers 404");
+                        throw err(T("Your provider's server no longer has this video (error 404)."), "gone");
+                    }
                     TV.log("stalker: every way to this video was refused by its server");
                     return viaRelay(src, first);
                 });
@@ -889,6 +899,7 @@
                     return TV.helper.relay(link, id, set[1]).then(function (u) {
                         return status(u).then(function (st) {
                             TV.log("stalker: " + mk.name + ", with " + set[0] + " headers: " + said(st));
+                            if (!was) counted(mk, st);
                             // (3.0) refused, but it was asked before OK: it may only have run out, the same way with a new link
                             if (st !== 200 && st !== 206 && was) { was = false; i--; if (first === link) first = ""; return nextMaker(); }
                             if (st !== 200 && st !== 206) return nextSet();
@@ -914,8 +925,10 @@
         var out = [];
         if (!file) return out;
         if (file.id !== undefined && file.id !== "") out.push({ name: "the file's id", make: function () { var c = "/media/file_" + file.id + ".mpg"; return ask(c).then(function (j) { return linkFrom2(j, ""); }); } });
-        if (file.cmd) out.push({ name: "the file's cmd", make: function () { return ask(file.cmd).then(function (j) { return linkFrom2(j, ""); }); } });
-        if (/^https?:\/\//i.test(String(file.cmd || ""))) out.push({ name: "the file's own address", once: true, make: function () { return String(file.cmd).replace(/^(ffmpeg|ffrt\d*|auto)\s+/i, "").trim(); } });
+        // (3.9, #261) last when it is an address: the portal gave nothing for it, 10 s at each try
+        var cmd = { name: "the file's cmd", make: function () { return ask(file.cmd).then(function (j) { return linkFrom2(j, ""); }); } }, own = /^https?:\/\//i.test(String(file.cmd || ""));
+        if (file.cmd && !own) out.push(cmd);
+        if (own) out.push({ name: "the file's own address", once: true, make: function () { return String(file.cmd).replace(/^(ffmpeg|ffrt\d*|auto)\s+/i, "").trim(); } }, cmd);
         return out;
     }
     function fileLog(what, list, file) {

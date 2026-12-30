@@ -7,7 +7,9 @@ The key stays in the Worker, as a secret.
 
 What the Worker does:
 
-- accepts only APL TV's reports (48 KB at most), 6 per address and per hour, 300 per day in all;
+- accepts only the reports of APL TV and APL Launcher (48 KB at most), 6 per address and per hour, 300 per day, counted
+  apart for each app;
+- keeps the two apps apart: APL TV's reports go to `REPO`, APL Launcher's to `REPO_LAUNCHER`, never one in the other's;
 - cuts out passwords, tokens, MAC addresses and providers' addresses again, in case one slipped through;
 - the same crash again (same error, same version, same kind of TV) becomes a comment on its first issue, for 30 days;
 - a report sent from Settings gets its own issue; the same screen sending another within 30 minutes adds it there;
@@ -25,6 +27,9 @@ What the Worker does:
 4. **Its settings.** The Worker › Settings › Variables and Secrets:
    - `GITHUB_TOKEN`, type **Secret**: the token of step 2;
    - `REPO`, type Text: `owner/apl-tv-crashes`.
+   - `REPO_LAUNCHER`, type Text: `owner/apl-launcher-crashes`, a second private repository. The token must reach both
+     (GitHub › Settings › Developer settings › Fine-grained tokens › the token › Repository access). Without this
+     variable, APL Launcher's reports are refused and APL TV's work as before.
 5. **The memory of the limits (advised).** Storage & Databases › KV › Create a namespace `apl-tv-crash`. Then the
    Worker › Settings › Bindings › Add › KV namespace: variable name `CRASH_KV`, the namespace you made.
 6. **Check.** Open `https://apl-tv-crash.<your account>.workers.dev/` in a browser: it says

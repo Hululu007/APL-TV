@@ -121,6 +121,7 @@ final class Tiles {
         ExoPlayer p = new ExoPlayer.Builder(act, new Player.SyncedRenderers(act).setEnableDecoderFallback(true).setMediaCodecSelector(soft[i] ? SOFT : MediaCodecSelector.DEFAULT))
             .setMediaSourceFactory(new TsSounds(null).with(new DefaultMediaSourceFactory(http, ex), http).setLoadErrorHandlingPolicy(new Tls.Policy()))       // (3.5, #152) not the description for the blind
             .setLoadControl(load)
+            .setTrackSelector(Player.params != null ? new androidx.media3.exoplayer.trackselection.DefaultTrackSelector(act, Player.params) : new androidx.media3.exoplayer.trackselection.DefaultTrackSelector(act))
             .build();
         // (3.8.11) a stream with several qualities: Full HD at most in a tile, as on an LG (its 4K is for the whole screen)
         p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon().setMaxVideoSize(1920, 1080).build());

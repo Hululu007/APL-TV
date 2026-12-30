@@ -338,6 +338,8 @@
         return out;
     }
     function reload(src) { return TV.data.loadSource(src, noop).then(function () { TV.data.rebuild(); }, noop); }
+    // (3.9, reports #334 to #385) an addon that never answers was asked at each sync, every 15 minutes, 20 s each: six hours
+    var deadAddon = {};
     function applyAddons(rows) {
         if (!state()) return;
         var want = [];
@@ -355,9 +357,9 @@
         return addonTarget(want.length > twice.length).then(function (src) {
             if (!src) { TV.log("nuvio: the addons stay those of your Stremio account"); return; }
             var have = (src.localAddons || []).map(function (a) { return a.transportUrl; });
-            var add = want.filter(function (u) { return have.indexOf(u) < 0 && twice.indexOf(u) < 0; }), gone = mine.filter(function (u) { return want.indexOf(u) < 0; }), added = [];
+            var add = want.filter(function (u) { return have.indexOf(u) < 0 && twice.indexOf(u) < 0 && Date.now() - (deadAddon[u] || 0) > 6 * 3600000; }), gone = mine.filter(function (u) { return want.indexOf(u) < 0; }), added = [];
             return seq(add, function (u) {
-                return TV.stremio.install(src, u).then(function (r) { if (r && !r.replaced && !r.repo) added.push(u); }, function (e) { TV.log("nuvio: an addon not added (" + e.message + ")"); });
+                return TV.stremio.install(src, u).then(function (r) { if (r && !r.replaced && !r.repo) added.push(u); }, function (e) { deadAddon[u] = Date.now(); TV.log("nuvio: an addon not added (" + e.message + ")"); });
             }).then(function () {
                 return seq(gone, function (u) { return have.indexOf(u) < 0 ? null : TV.stremio.remove(src, u.replace(/\/manifest\.json$/i, "")).then(null, noop); });
             }).then(function () {
@@ -1249,7 +1251,7 @@
                 run: function () { if (s.lost) signInMenu(); } });
             if (!s.lost) {
                 rows.push({ label: T("Sync Now"), value: when(s.synced), icon: "refresh", desc: T("APL TV brings what changed in your Nuvio account when it starts, every 15 minutes and when Home opens."),
-                    run: function () { TV.toast(T("Syncing with Nuvio…")); sync(true).then(function (ok) { TV.toast(ok ? T("Nuvio is in sync") : T("Nuvio does not answer right now. Check the connection and try again."), !ok); }); } });
+                    run: function () { TV.toast(T("Syncing with Nuvio…")); deadAddon = {}; sync(true).then(function (ok) { TV.toast(ok ? T("Nuvio is in sync") : T("Nuvio does not answer right now. Check the connection and try again."), !ok); }); } });
                 rows.push({ label: T("Nuvio Profile"), value: s.pname || T("Profile {n}", { n: s.prof || 1 }), acc: "chevron", icon: "person", desc: T("Which of your Nuvio profiles this profile of APL TV follows."),
                     run: function () { profiles().then(function (l) { if (!l.length) { TV.toast(T("Your Nuvio account has no other profile.")); return; } pickProfile(l, function () { sync(true); repaint(); }); }, function (e) { TV.toast(why(e), true); }); } });
                 // (2.5, #84) where its addons are: the list they were put in (a Stremio account's own list stays as it is)

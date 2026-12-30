@@ -41,6 +41,12 @@ public class ShelfProvider extends ContentProvider {
     private static final String LAUNCHER = "com.knikt.apllauncher", LAUNCHER_STORE = "com.aplsuite.apllauncher";
     // APL Launcher's own key (docs/android.md of APL Launcher): CN=APL Launcher, O=Gero Corp., C=FR
     private static final String LAUNCHER_CERT = "d93ce36b3cd7011e01817ff319c1ae386a8c48489de006ef0f6153876bd686a6";
+    /* (3.9) APL Launcher from Google Play, signed again by Google with keys of its own (Play Console, App signing, read on December 30, 2026): the
+       one in use, its post-quantum one, and the first one (an Android that does not know a changed key shows that one). For the store's package only */
+    private static final String[] STORE_CERTS = {
+        "3486cfe06e463a33a3636fb8a0d6969d342dd523cc722a3a3bb1a5e0ba035698",
+        "5fc016bf9c579eeb03e7abe65a204088861a2a2a90379deaf399d97650308dfb",
+        "8e3a4ad1df170f74bd81b9bf9f68a678ca316f4c294084b52dc845c0fa76f3cb" };
 
     @Override public boolean onCreate() { return true; }
 
@@ -152,6 +158,7 @@ public class ShelfProvider extends ContentProvider {
                 StringBuilder hex = new StringBuilder();
                 for (byte x : md.digest(s.toByteArray())) hex.append(String.format("%02x", x));
                 if (LAUNCHER_CERT.equals(hex.toString())) return true;
+                if (LAUNCHER_STORE.equals(pkg)) for (String k : STORE_CERTS) if (k.equals(hex.toString())) return true;
             }
         } catch (Exception e) { Log.w("APLTV", "shelf: " + e); }
         Log.w("APLTV", "shelf: refused to " + pkg);

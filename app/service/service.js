@@ -80,7 +80,7 @@ var svcCopy = (function () {
     var fs0 = require("fs"), mf = SVC_DIR + "/meta.json", meta = null;
     try { meta = JSON.parse(fs0.readFileSync(mf, "utf8")); } catch (e) { return null; }
     try {
-        if (!meta.version || meta.bad || vcmp(meta.version, "3.8.15") <= 0) return null;    // the installed version (VERSION below)
+        if (!meta.version || meta.bad || vcmp(meta.version, "3.9.0") <= 0) return null;    // the installed version (VERSION below)
         if ((meta.tries || 0) >= 2) { meta.bad = "did not start twice"; fs0.writeFileSync(mf, JSON.stringify(meta)); return null; }
         meta.tries = (meta.tries || 0) + 1;
         fs0.writeFileSync(mf, JSON.stringify(meta));
@@ -113,6 +113,11 @@ function useIpv4(e, target) {
     ipv4Only = true;
     log("no IPv6 route (" + e.code + " " + e.address + "): IPv4 from now on, " + redact(target).replace(/^(https?:\/\/[^\/]+).*$/, "$1"));
 }
+// (3.9) where a server sends to ("Location"), whole; "" when it cannot be read ("//:8080/get.php": it ended the service)
+function whereTo(loc, base) {
+    try { var U = require("url").URL || global.URL, u = new U(String(loc), base); return /^https?:$/.test(u.protocol) && u.hostname ? u.toString() : ""; } catch (e) { return ""; }
+}
+var BAD_TO = "the server sends to an address that can't be read";
 function reqOpts(target, more) {
     var u = require("url").parse(target), o = { protocol: u.protocol, hostname: u.hostname, port: u.port, path: u.path };
     if (u.auth) o.auth = u.auth;
@@ -122,7 +127,7 @@ function reqOpts(target, more) {
     return o;
 }
 
-var PORT = 8765, VERSION = "3.8.15";
+var PORT = 8765, VERSION = "3.9.0";
 var IDLE_MS = 15 * 60 * 1000, SESSION_MS = 20 * 60 * 1000;
 var UA = "APL TV/" + VERSION + " (" + (global.APLTV_PLATFORM || "Tizen") + ")";
 
@@ -245,6 +250,9 @@ function tellApp(line) {
 process.on("uncaughtException", function (e) {
     var m = "service error: " + ((e && e.stack) || e).toString().split("\n").slice(0, 3).join(" | ");
     log(m); tellApp(m);
+    /* (3.9, reports #521 #473 #467 #380 #362) a computer: this service runs inside the app itself, which closed without a word on any
+       such error (a provider's redirect to an address nobody can read was enough). It goes on there (desktop/main.js) */
+    if (global.APLTV_KEEP) return;
     setTimeout(function () { process.exit(1); }, 200);
 });
 function redact(s) {
@@ -303,8 +311,8 @@ function get(target, timeoutMs, cb, hops, insecure, extra) {
             if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 6) {
                 res.resume();
                 clearTimeout(timer); finished = true;
-                var next = res.headers.location;
-                if (!/^https?:/i.test(next)) next = new URL(next, target).toString();
+                var next = whereTo(res.headers.location, target);
+                if (!next) { cb(new Error(BAD_TO)); return; }
                 get(next, timeoutMs, cb, hops + 1, insecure, extra);
                 return;
             }
@@ -1618,12 +1626,17 @@ function request(target, ua, from, to, ticket, hops, insecure, cb) {
     var lib = u.protocol === "https:" ? https : http, done = false;
     var headers = { "User-Agent": ua || UA0, "Accept": "*/*", "Connection": "close", "Range": "bytes=" + from + "-" + (to != null ? to : "") };
     var o = { protocol: u.protocol, hostname: u.hostname, port: u.port, path: u.pathname + u.search, rejectUnauthorized: !insecure, headers: headers };
-    if (u.username) o.auth = decodeURIComponent(u.username) + ":" + decodeURIComponent(u.password || "");
+    // (3.9) a "%" badly written in the login, a redirect nobody can read ("//:8080/x"): an error of this request, not the end of the service
+    function plain(x) { try { return decodeURIComponent(x || ""); } catch (e) { return String(x || ""); } }
+    if (u.username) o.auth = plain(u.username) + ":" + plain(u.password);
     var rq = ticket.rq = lib.get(o, function (res) {
         if (done || ticket.dead) { res.destroy(); return; }
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 6) {
             done = true; clearTimeout(t); res.resume();
-            request(new URLc(res.headers.location, target).toString(), ua, from, to, ticket, hops + 1, insecure, cb);
+            var next = "";
+            try { next = new URLc(res.headers.location, target).toString(); } catch (e) {}
+            if (!/^https?:/i.test(next)) { cb(new Error("the server sends to an address that can't be read")); return; }
+            request(next, ua, from, to, ticket, hops + 1, insecure, cb);
             return;
         }
         done = true; clearTimeout(t);
@@ -1724,8 +1737,8 @@ function whoAsk(target, ua, hops, insecure, cb) {
     try {
         rq = (/^https:/i.test(target) ? https : http).get(reqOpts(target, { headers: { "User-Agent": ua || UA, "Accept": "*/*", "Range": "bytes=0-1", "Connection": "close" }, rejectUnauthorized: !insecure }), function (res) {
             if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 6) {
-                var next = res.headers.location;
-                if (!/^https?:/i.test(next)) next = new URL(next, target).toString();
+                var next = whereTo(res.headers.location, target);
+                if (!next) { res.resume(); end(0, BAD_TO); return; }
                 done = true; clearTimeout(timer); res.resume();
                 whoAsk(next, ua, hops + 1, insecure, cb);
                 return;
@@ -1885,7 +1898,9 @@ function nvResolve(host, cb) {
     });
 }
 function nvFetch(o, cb, hops) {
-    var u = require("url").parse(o.url), host = String(u.hostname || "").toLowerCase().replace(/^\[|\]$/g, ""), https0 = u.protocol === "https:";
+    var u;
+    try { u = require("url").parse(o.url); } catch (e) { cb(new Error("bad address")); return; }
+    var host = String(u.hostname || "").toLowerCase().replace(/^\[|\]$/g, ""), https0 = u.protocol === "https:";
     var port = parseInt(u.port, 10) || (https0 ? 443 : 80);
     if (!/^https?:$/.test(u.protocol || "") || !host || nvHelperPort(port) || (!o.lan && nvPrivate(host))) { cb(new Error("address refused")); return; }
     nvResolve(host, function (err, list) {
@@ -2021,8 +2036,11 @@ function pxGet(target, hd, cb, hops, insecure) {
         rq = lib.get(reqOpts(target, { headers: h, rejectUnauthorized: !insecure }), function (res) {
             if (!insecure) tlsVerified(target);
             if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 6) {
-                res.resume(); done = true; clearTimeout(timer);
-                pxGet(new URL(res.headers.location, target).toString(), hd, cb, hops + 1, insecure);
+                var next = whereTo(res.headers.location, target);
+                res.resume();
+                if (!next) { finish(new Error(BAD_TO)); return; }
+                done = true; clearTimeout(timer);
+                pxGet(next, hd, cb, hops + 1, insecure);
                 return;
             }
             finish(null, res, target);
@@ -3110,8 +3128,8 @@ function recOpen(job, target, hops, insecure) {
             if (job.stopped) { res.destroy(); return; }
             if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 6) {
                 res.resume();
-                var next = res.headers.location;
-                if (!/^https?:/i.test(next)) next = new URL(next, target).toString();
+                var next = whereTo(res.headers.location, target);
+                if (!next) { recRetry(job, BAD_TO); return; }
                 recOpen(job, next, hops + 1, insecure);
                 return;
             }
@@ -4002,8 +4020,8 @@ function tsOpen(r, target, hops, insecure) {
             if (r.stopped) { res.destroy(); return; }
             if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 6) {
                 res.resume();
-                var next = res.headers.location;
-                if (!/^https?:/i.test(next)) next = new URL(next, target).toString();
+                var next = whereTo(res.headers.location, target);
+                if (!next) { tsFail(r, BAD_TO); return; }
                 tsOpen(r, next, hops + 1, insecure);
                 return;
             }
@@ -6928,7 +6946,7 @@ function handler(req, res) {
     if (req.method === "OPTIONS") { cors(res); res.writeHead(204); res.end(); return; }
 
     // (2.4.2) mem: the TV's memory in MB (LG: Light Mode's Automatic, js/core.js TV.LOW_RAM)
-    if (path === "/ping") { send(res, 200, { ok: 1, v: VERSION, session: !!session, bt: 1, upd: 1, card: 1, copy: __dirname === SVC_DIR ? 1 : 0, mem: totalMB() }); return; }
+    if (path === "/ping") { send(res, 200, { ok: 1, v: VERSION, session: !!session, bt: 1, upd: 1, card: 1, copy: __dirname === SVC_DIR ? 1 : 0, mem: totalMB(), up: Math.round(os.uptime()) }); return; }
     if (path === "/ease") { if (!local) { send(res, 403, { error: "local only" }); return; } send(res, 200, ease()); return; }
     // (2.0) LG: the new package named by update.json, its signature checked with APL TV's key; the page then has the
     // Homebrew Channel download it, check its SHA-256 and install it (js/updater.js ipkUpdate)

@@ -1258,12 +1258,17 @@ function request(target, ua, from, to, ticket, hops, insecure, cb) {
     var lib = u.protocol === "https:" ? https : http, done = false;
     var headers = { "User-Agent": ua || UA0, "Accept": "*/*", "Connection": "close", "Range": "bytes=" + from + "-" + (to != null ? to : "") };
     var o = { protocol: u.protocol, hostname: u.hostname, port: u.port, path: u.pathname + u.search, rejectUnauthorized: !insecure, headers: headers };
-    if (u.username) o.auth = decodeURIComponent(u.username) + ":" + decodeURIComponent(u.password || "");
+    // (3.9) a "%" badly written in the login, a redirect nobody can read ("//:8080/x"): an error of this request, not the end of the service
+    function plain(x) { try { return decodeURIComponent(x || ""); } catch (e) { return String(x || ""); } }
+    if (u.username) o.auth = plain(u.username) + ":" + plain(u.password);
     var rq = ticket.rq = lib.get(o, function (res) {
         if (done || ticket.dead) { res.destroy(); return; }
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 6) {
             done = true; clearTimeout(t); res.resume();
-            request(new URLc(res.headers.location, target).toString(), ua, from, to, ticket, hops + 1, insecure, cb);
+            var next = "";
+            try { next = new URLc(res.headers.location, target).toString(); } catch (e) {}
+            if (!/^https?:/i.test(next)) { cb(new Error("the server sends to an address that can't be read")); return; }
+            request(next, ua, from, to, ticket, hops + 1, insecure, cb);
             return;
         }
         done = true; clearTimeout(t);

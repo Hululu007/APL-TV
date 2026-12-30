@@ -141,6 +141,7 @@ final class Crash {
             if (page != null) o.put("page", page);
             JSONObject x = lastExit(c);
             if (x != null) o.put("exit", x);
+            else { JSONObject s = Stuck.last(c); if (s != null) o.put("stuck", s); }        // (3.9)
             long left = left();
             if (left > 0) o.put("left", left);         // (2.4.2) when the last run left the screen, never to come back
             // (2.5) when the device started: after the last run's end, that run ended with the device (its plug, a restart)

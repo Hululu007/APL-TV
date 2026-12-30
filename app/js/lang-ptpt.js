@@ -5,8 +5,14 @@
    Formal address without "você", "a + infinitive", sentence case for labels.
    ============================================================ */
 window.TV_LANG_PTPT = {
+    "APL TV closed on this TV, which has little memory. Light Mode uses less of it.": "O APL TV fechou-se nesta televisão, que tem pouca memória. O modo leve usa menos.",
     "No picture right now": "Sem imagem de momento",
     "Your provider may allow fewer videos at once.": "O teu fornecedor pode permitir menos vídeos ao mesmo tempo.",
+    "One payment, both apps": "Um só pagamento, as duas aplicações",
+    "Both apps stay free. Supporter adds more to each.": "As duas aplicações continuam grátis. O Supporter acrescenta mais a cada uma.",
+    "A home screen for your TV": "O ecrã principal da sua TV",
+    "This app": "Esta aplicação",
+    "Thank you! Everything is on, on every screen of this account, and in APL Launcher with the same account. OK: check again.": "Obrigado! Tudo está ativado em cada ecrã desta conta, e no APL Launcher com a mesma conta. OK: verificar de novo.",
     "Allow APL TV to Install Its Update": "Permita que a APL TV instale a atualização",
     "Android asks for it once. Turn it on for APL TV, then come back here: the installation goes on.": "O Android pede isto só uma vez. Ative para a APL TV e volte aqui: a instalação continua.",
     "If Google Play Protect stops it, choose More details, then Install anyway: it is a false alarm we have reported to Google.": "Se o Google Play Protect bloquear, escolha \"Mais detalhes\" e depois \"Instalar mesmo assim\": é um falso alarme que já comunicámos à Google.",

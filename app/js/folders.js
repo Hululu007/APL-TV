@@ -426,29 +426,23 @@
         });
         return out.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }).map(function (x, i) { return (i + 1) + "\n" + x[1]; }).join("\n\n");
     }
-    // a subtitle's text, ready for the player: an address of this page only
-    var made = [];
-    function textUrl(s, sub) {
+    /* A subtitle's text, ready for the player. (3.9, #259) It went by an address of this page (a blob:), read again at once: a TV
+       that had no room left for one more said "could not be downloaded" for each file, though the server had given it */
+    function textOf(s, sub) {
         return new Promise(function (ok, ko) {
-            var x = new XMLHttpRequest(), text1 = function (t) {
-                if (/^as?s[as]$/.test(sub.ext)) t = plainAss(t);
-                var u = URL.createObjectURL(new Blob([t], { type: "text/plain;charset=utf-8" }));
-                made.push(u);
-                while (made.length > 12) URL.revokeObjectURL(made.shift());
-                ok(u);
-            };
+            var x = new XMLHttpRequest(), text1 = function (t) { ok(/^as?s[as]$/.test(sub.ext) ? plainAss(t) : t); };
             x.open("GET", sub.url || base() + s.folder + "/v/" + sub.f, true);
             x.responseType = "arraybuffer"; x.timeout = 20000;
             x.onload = function () {
-                if (x.status !== 200 || !x.response || x.response.byteLength > 6e6) { ko(new Error("no subtitles")); return; }
-                text1(decode(x.response, sub.lang));
+                if (x.status !== 200 || !x.response || x.response.byteLength > 6e6) { ko(new Error("HTTP " + x.status + ", " + (x.response ? x.response.byteLength : 0) + " bytes")); return; }
+                try { text1(decode(x.response, sub.lang)); } catch (e) { ko(e); }
             };
             // a server this page may not read itself: by the helper, as js/media.js asks it for the rest
             x.onerror = function () {
                 if (sub.url && TV.helper && TV.helper.sget) TV.helper.sget(sub.url, {}, 20000).then(function (t) { text1(String(t).replace(/^\uFEFF/, "")); }, ko);
-                else ko(new Error("no subtitles"));
+                else ko(new Error("no answer"));
             };
-            x.ontimeout = function () { ko(new Error("no subtitles")); };
+            x.ontimeout = function () { ko(new Error("timeout")); };
             x.send();
         });
     }
@@ -457,7 +451,8 @@
     function give(v, sub, use) {
         var s = sourceOf(v);
         if (!s && !sub.url) return;
-        textUrl(s, sub).then(function (u) { use({ id: sub.id, url: u, name: labelOf(sub), lang: sub.lang, exact: true, near: true, from: T("Next to the video") }); }, function () { TV.toast(T("These subtitles could not be read.")); });
+        textOf(s, sub).then(function (t) { use({ id: sub.id, text: t, name: labelOf(sub), lang: sub.lang, exact: true, near: true, from: T("Next to the video") }); },
+            function (e) { TV.log("subtitles next to the video: " + (e && e.message)); TV.toast(T("These subtitles could not be downloaded.")); });
     }
     // a folder's own, or a media server's (3.8.14, #259: js/media.js besideLoad)
     function listOf(v) { return v && (beside[v.url] || TV.media.besideOf(v)) || []; }
@@ -484,7 +479,7 @@
     function textSubs(v) {
         var s = sourceOf(v), l = (beside[v.url] || []).slice(0, 8);
         if (!s) return Promise.resolve(null);
-        return Promise.all(l.map(function (x) { return textUrl(s, x).then(function (u) { return { id: x.id, lang: x.lang, name: x.name, forced: x.forced, url: u }; }, function () { return null; }); })).then(function (r) { return { subs: r.filter(Boolean), pics: 0 }; });
+        return Promise.all(l.map(function (x) { return textOf(s, x).then(function (t) { return { id: x.id, lang: x.lang, name: x.name, forced: x.forced, text: t }; }, function () { return null; }); })).then(function (r) { return { subs: r.filter(Boolean), pics: 0 }; });
     }
 
     /* ---------- Settings ---------- */

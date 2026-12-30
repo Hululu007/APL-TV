@@ -103,8 +103,35 @@
         });
     }
 
+    /* (3.9) The installed version read its eleven languages at each start, 3.6 of its 10 MB of code, and kept 17 MB of memory for
+       them. Only those that may be asked for now: the screen's, and the one chosen on each profile or taken from APL Launcher
+       (js/i18n.js langFor picks among them; a language changed in Settings starts the page again, and comes back here) */
+    function wanted() {
+        var w = {}, ls = global.localStorage, nav = global.navigator || {}, k, n, v;
+        function add(l) {
+            l = String(l || "").toLowerCase().slice(0, 3).replace(/[-_].*$/, "");
+            w[l === "yue" ? "zh" : l] = 1;
+            if (l === "ca") w.es = 1;
+            if (l === "pt") w.ptpt = 1;
+        }
+        add(nav.language || nav.userLanguage || "en");
+        for (k = 0; k < ls.length; k++) {
+            n = ls.key(k) || "";
+            if (!/^apltv\.(prefs|followLook)(@|$)/.test(n)) continue;
+            v = JSON.parse(ls.getItem(n) || "null");
+            if (v && v.language) add(v.language);
+        }
+        return w;
+    }
+    function inUse(l) {
+        try {
+            var w = wanted();
+            return l.filter(function (p) { var m = /\/lang-([a-z]+)\.js$/.exec(p); return !m || !!w[m[1]]; });
+        } catch (e) { return l; }
+    }
+
     /* Scripts in order: the update's (kept text) or the screen's files. */
-    var list = useBundle ? bundle.scripts : BUILD.scripts;
+    var list = useBundle ? bundle.scripts : inUse(BUILD.scripts);
     var i = 0;
     /* (2.4.2) The screen's own files all asked at once, run in their order all the same (async false): one after the
        other, each file waited for the one before it to be read and run (70 files, 70 waits; the web version's, over the

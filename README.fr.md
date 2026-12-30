@@ -49,6 +49,8 @@ Ensuite, ajoute ta playlist : sur une TV, APL TV affiche un QR code et tu tapes 
 
 - **Une page plus légère pour chaque film et chaque série** : Lecture, puis tous les boutons sur une ligne, des ronds avec leur logo et leur nom sous celui où tu es. Les mots reviennent avec un réglage (Réglages › Affichage › Apparence).
 - **Choisis le flux d'un match** : quand un addon Stremio en donne plusieurs pour une chaîne en direct ou un match, **Versions** dans le lecteur les liste.
+- **Zoomer pour remplir**, dans Taille de l'image : un film large ou une vieille série en 4:3 remplit l'écran sans être déformé, ses bords sont coupés (LG, Android, ordinateurs et téléphones ; sur un Samsung, seulement si son lecteur sait recadrer l'image).
+- **Le nombre de personnes qui partagent un torrent** est écrit à côté de chaque version, et les fichiers de sous-titres d'un serveur Plex, Jellyfin ou Emby s'ouvrent aussi sur les télés.
 - **Revenir en arrière dans le direct** : la barre montre l'heure de la chaîne elle-même, ton retard sur le direct et ce qui passait à ce moment-là. Dans un replay, **Programme précédent** et **Programme suivant**, et le suivant peut s'enchaîner tout seul.
 - **Avec APL Launcher** : l'écran d'accueil du même auteur montre tes chaînes favorites avec ce qui passe, trouve tes chaînes dans sa Recherche et, si tu dis oui, partage ses profils avec APL TV (voir [plus bas](#par-lauteur-dapl-launcher)).
 - **La Magic Remote de LG** : vise ce que tu veux et appuie sur OK ; la molette fait défiler chaque page et chaque liste, et un appui long ouvre les mêmes menus.

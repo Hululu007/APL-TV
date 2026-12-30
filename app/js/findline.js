@@ -248,7 +248,7 @@
                 h.pics = r.pics || 0;
                 if (!r.subs.length) return false;
                 return Promise.all(choose(r.subs, want).map(function (s) {
-                    return TV.fetchText(s.url, { timeout: 30000 }).then(function (txt) {
+                    return (typeof s.text === "string" ? Promise.resolve(s.text) : TV.fetchText(s.url, { timeout: 30000 })).then(function (txt) {
                         var cues = plain(/^\s*\[Script Info\]/i.test(txt) ? ass(txt) : TV.subtitles.parse(txt));
                         if (!alive() || cues.length < 3) return false;
                         return new Promise(function (ok) { putSet(h, "srv:" + s.id, f.langName(s.lang), cues, null, true, function () { ok(true); }, rank(s.lang)); });

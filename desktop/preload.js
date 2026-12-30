@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("APLDesktop", {
     oled: (() => { try { return /galileo/i.test(require("fs").readFileSync("/sys/class/dmi/id/product_name", "utf8")); } catch (e) { return false; } })(),
     flatpak: !!process.env.FLATPAK_ID,           // (3.0) it can't start another player (main.js findPlayers)
     steamKeyboard: () => ipcRenderer.send("apl:steam-keyboard"),
+    gone: () => ipcRenderer.sendSync("apl:gone"),          // (3.9) why the page before this one stopped, once (main.js pageGone)
     fullscreen: (on) => ipcRenderer.send("apl:fullscreen", on),
     minimize: () => ipcRenderer.send("apl:minimize"),
     copy: (text) => ipcRenderer.send("apl:copy", String(text)),

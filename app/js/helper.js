@@ -12,7 +12,7 @@
     var bases = null, baseIndex = 0, starting = null, lastAnswer = "", hasBt = null;
     /* A helper that didn't start is not asked to start again for 10 minutes: each try took 17 s of the TV's time, and
        every guide and every lookup tried again (#27: a Tizen 6.0 TV where it never starts, tried every 20 s) */
-    var deadUntil = 0, deadWhy = null, heard = false;
+    var deadUntil = 0, deadWhy = null, heard = false, tvUp = 0, never = 0;
     /* (2.1, B1) The helper's own version, from its /ping ({"ok":1,"v":"2.0.3","upd":1}). On Samsung and LG it is part of
        the installed package and updates itself only from 2.0 on (/svc/update): a TV updated from 1.4.x keeps its 1.4.x
        helper (no /xlist, the whole guide in its memory) until APL TV is installed again once. Android's answers
@@ -24,7 +24,8 @@
         var m = /"v"\s*:\s*"([^"]*)"/.exec(text), v = m ? m[1] : "", old = !!(TV.TIZEN || TV.WEBOS) && !/"upd"\s*:\s*1/.test(text) && !(parseInt(v, 10) >= 2);
         // (2.4.2) LG: the TV's memory, as its helper reads it (Light Mode's Automatic from the next start, js/core.js TV.LOW_RAM)
         if (/"card"\s*:\s*1/.test(text)) hasCards = true;               // (2.5) its phone page shows a picture (js/passport.js)
-        var mm = /"mem"\s*:\s*(\d+)/.exec(text);
+        var mm = /"mem"\s*:\s*(\d+)/.exec(text), um = /"up"\s*:\s*(\d+)/.exec(text);
+        if (um) tvUp = +um[1];
         if (TV.WEBOS && mm && +mm[1] > 0) try { global.localStorage.setItem("apltv.helperRamMB", mm[1]); } catch (e) {}
         if (helperV === v && helperOld === old) return;
         if (helperV !== null && helperV !== v) noXlist = false;         // another helper now (it updated itself): asked again
@@ -469,6 +470,9 @@
                             // (2.1, B1) said only where a 2.0 helper answered before: one from before 2.0 sends no word at all
                             if (global.tizen && !TV.WEBOS && !TV.ANDROID && !heard) TV.log(TV.load("helper2Seen", 0) ? "helper: its code never ran (no message from it since APL TV started)"
                                 : "helper: no message from it (no 2.0 helper seen on this TV yet: one from before 2.0 sends none)");
+                            /* (3.9, #262: a Samsung of 2021, APL TV installed at 2.5.9: its helper refused at each start, and channels that need
+                               it stayed silent without a word) twice in a row, on a TV where it has run before: the person is told what to do */
+                            if (TV.TIZEN && !heard && TV.load("helper2Seen", 0) && ++never === 2) { TV.helperBroken = true; if (TV.onHelperBroken) TV.onHelperBroken(); }
                             TV.log("helper unavailable: " + lastAnswer); reject(new Error("helper unavailable, " + lastAnswer));
                         }
                         else setTimeout(again, 400);
@@ -631,6 +635,11 @@
            browser's "connection refused" page when the helper never started) */
         ready: function () { return ping(hosts()[baseIndex]).then(function () {}, function () { return startService(); }); },
         down: function () { return Date.now() < deadUntil; },
+        // (3.9) for how long this TV has been on, in seconds (0: a helper from before 3.9): js/crash.js
+        upFor: function () {
+            return TV.helper.ready().then(function () { return ping(hosts()[baseIndex]); }).then(function () { return tvUp; });
+        },
+        answered: function () { return answered; },
         /* (2.0) the helper's own update (Samsung, service.js svcUpdate): { state: "current"|"ready"|"error"… }; restart:
            the ready copy takes its place at once */
         svcUpdate: function (base) {

@@ -71,8 +71,22 @@ function windowsMenuEntry() {
 let update = null;           // (#178) Windows: a new version of the app downloaded and installed (winupdate.js)
 let ending = false;          // Windows is shutting down or signing out: nothing installed then
 let certs = null;
+/* (3.9) the page's own process that crashed or was stopped (its memory full): the window stayed there, black, with nothing to load it
+   again. Loaded again, three times in two minutes at most, and the next report says why (preload.js gone, js/crash.js) */
+let goneWhy = "", goneAt = [];
+function pageGone(e, d) {
+    const why = String(d && d.reason || "");
+    if (why === "clean-exit" || !win || win.isDestroyed()) return;
+    goneWhy = why;
+    console.error("the page stopped: " + why + " (" + (d && d.exitCode) + ")");
+    goneAt = goneAt.filter((t) => Date.now() - t < 120000).concat(Date.now());
+    if (goneAt.length > 3) { app.quit(); return; }
+    setTimeout(() => { if (win && !win.isDestroyed()) win.loadFile(path.join(WWW, "index.html")); }, 300);
+}
+ipcMain.on("apl:gone", (e) => { e.returnValue = goneWhy; goneWhy = ""; });
 function startHelper() {
     try {
+        global.APLTV_KEEP = true;          // (3.9) an error the helper did not expect: said in its log, the app stays open (service.js)
         const svc = require(path.join(WWW, "service", "service.js"));
         svc.onStart();
         try { certs = require("./certs.js")(app, session, net, ipcMain, svc, (u) => uaOfHost.get(hostKey(u)) || ""); } catch (e) { console.error("certs: " + (e && e.stack || e)); }      // (3.4, #221)
@@ -121,8 +135,11 @@ function createWindow() {
     win.once("ready-to-show", () => { if (st.max && !win.isFullScreen()) win.maximize(); win.show(); });
     win.webContents.on("context-menu", editMenu);
     win.on("close", saveWinState);
-    win.on("query-session-end", () => { ending = true; });
-    win.on("session-end", () => { ending = true; });
+    // (3.9) Windows shutting down: an end like any other for the page (js/core.js blackbox), no report at the next start
+    const over = () => { ending = true; try { win.webContents.executeJavaScript("window.TV&&TV.blackbox&&TV.blackbox.end('shutdown')").catch(() => {}); } catch (e) {} };
+    win.on("query-session-end", over);
+    win.on("session-end", over);
+    win.webContents.on("render-process-gone", pageGone);
     win.loadFile(path.join(WWW, "index.html"));
     // Links meant for a browser (the Supporter page, GitHub…) open in the computer's browser, never inside APL TV
     win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });

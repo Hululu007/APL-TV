@@ -161,6 +161,8 @@
         if (TV.ANDROID && B && B.mvPlay) {
             this.onErr = onErr;
             this.kind = "native";
+            // (HLS behind an address in .ts, failed below) the package goes by what the address holds; what follows # is never sent to the server
+            if (o.hls) url = url + "#.m3u8";
             this.at = r;
             // an older package cannot move a tile (place, below): it is given again, and starts again
             this.again = B.mvPlace ? null : function (q) { try { if (o.vod && B.mvPlayAt) B.mvPlayAt(self.i, String(url), q[0], q[1], q[2], q[3], self.pos() || o.start || 0); else B.mvPlay(self.i, String(url), q[0], q[1], q[2], q[3]); } catch (e) {} };
@@ -169,9 +171,9 @@
             this.soft = !!(o.soft && B.mvSoft);
             try { if (B.mvSoft) B.mvSoft(this.i, this.soft); } catch (e) {}       // (3.8.11) Android's own decoder first (watch, below)
             try { if (B.mvGoOn) B.mvGoOn(this.i, !!o.goOn); } catch (e) {}       // (3.8.14) closed by its server: asked for again behind its last seconds
-            try { if (B.mvUa) B.mvUa(this.i, TV.vidUaFor(url)); } catch (e) {}    // (3.8.13) the name this server wants, as for the main video
+            try { if (B.mvUa) B.mvUa(this.i, TV.vidUaFor(url.replace(/#\.m3u8$/, ""))); } catch (e) {}    // (3.8.13) the name this server wants, as for the main video
             try { if (o.vod && B.mvPlayAt) B.mvPlayAt(this.i, String(url), r[0], r[1], r[2], r[3], o.start || 0); else B.mvPlay(this.i, String(url), r[0], r[1], r[2], r[3]); } catch (e) { onErr(e.message); }
-            TV.log("multiview: tile " + this.i + " with ExoPlayer" + (this.soft ? ", Android's own decoder" : ""));
+            TV.log("multiview: tile " + this.i + " with ExoPlayer" + (this.soft ? ", Android's own decoder" : "") + (o.hls ? ", read as HLS" : ""));
             return;
         }
         // (3.8.3, #221) a computer: a server whose certificate is not valid is let in here too, once (js/player.js deskWhy)
@@ -330,6 +332,25 @@
        that waits is closed, its connection goes back to the provider. Not on an LG (one video at a time), nor for a screen
        that has no decoder left. */
     var WAITS = [2000, 8000, 25000];
+    /* (Reddit Historical_Gap8367, report KWMPBX: two channels of a playlist that allows three) Android: a link in .ts, or without an
+       extension, whose server answers HLS. The main player reads it the other way at once (Player.java rescue); a tile asked the same
+       thing again, then gave up. It is opened again as HLS, once, and this server's next tiles start so */
+    var hlsHosts = {};
+    function asHls(s) { return TV.ANDROID && !s.noHls && (s.hls || (!s.vod && !!hlsHosts[serverOf(s)])); }
+    function readHls(i, s, why) {
+        var x = players[i], h = serverOf(s);
+        if (!x || x.kind !== "native" || x.ran || s.noHls) return false;
+        if (asHls(s)) { if (/^ERROR_CODE_PARSING_MANIFEST/.test(why)) { s.hls = false; s.noHls = true; delete hlsHosts[h]; } return false; }
+        if (!/^ERROR_CODE_PARSING_CONTAINER_(UNSUPPORTED|MALFORMED)/.test(why)) return false;
+        s.hls = true;
+        if (h && !s.vod) hlsHosts[h] = true;
+        TV.log("multiview tile " + i + ": the link is not what its address says (" + why + "): read as HLS");
+        x.stop();
+        s.on = false; s.busy = s.wait = true;
+        draw();
+        s.timer = setTimeout(function () { var at = slots.indexOf(s); if (open && at >= 0 && s.wait) { start(at, true); applySound(); } }, 300);
+        return true;
+    }
     /* Android: a chip's decoder that takes one more video and shows nothing of it (the player says it plays): Android's own decoder
        next. How many the chip really had room for beside the main one is kept two weeks: the tiles after them start with it */
     var STUCK = "its decoder gives no picture";
@@ -395,6 +416,7 @@
     function noRoom(why) { return /ERROR_CODE_DECOD|PLAYER_ERROR_(NOT_SUPPORTED|INVALID|RESOURCE)|InvalidState|InvalidAccess|NotSupportedError|^video 3\b|codec/i.test(why) || why.indexOf(STUCK) === 0; }
     function failed(i, s, why) {
         if (!open || slots[i] !== s || s.err || s.wait) return;
+        if (readHls(i, s, why)) return;
         var x = players[i], n = s.tries || 0, room = TV.WEBOS || noRoom(why), none = false;
         // (3.8.14) Samsung: never a picture as its second video: the other way next, and back again
         var other = !!(x && x.sub && !x.ran);
@@ -476,7 +498,7 @@
         if (!s) return;
         clearTimeout(s.timer);
         s.err = s.wait = false;
-        if (!again) { s.tries = 0; s.busy = s.soft = false; s.since = Date.now(); }
+        if (!again) { s.tries = 0; s.busy = s.soft = s.hls = s.noHls = false; s.since = Date.now(); }
         var run = s.run = (s.run || 0) + 1;
         if (s.vod) { startVod(i, s, r, run); return; }
         if (i === main) {
@@ -488,7 +510,7 @@
         } else {
             var x = players[i] = players[i] || new Extra(i), url = D.streamUrl(s.ch);
             var mine = function () { return open && slots[i] === s && s.run === run && i !== main && players[i] === x; };
-            var go = function (u) { x.play(u, rects()[i] || r, function (e) { if (s.run === run) failed(i, s, String(e)); }, { top: layout === OVER, soft: s.soft || softFirst(i), goOn: u === url && !s.ch.own, sub: asSub(i, s) }); };
+            var go = function (u) { x.play(u, rects()[i] || r, function (e) { if (s.run === run) failed(i, s, String(e)); }, { top: layout === OVER, soft: s.soft || softFirst(i), goOn: u === url && !s.ch.own, sub: asSub(i, s), hls: asHls(s) }); };
             var send = function (u) {
                 var other = (TV.player.address ? TV.player.address(u) : null) || named(u);
                 if (!other) { go(u); return; }
@@ -516,7 +538,7 @@
                 players[i] = players[i] || new Extra(i);
                 var x = players[i], other = named(real), go = function (u) {
                     if (slots[i] !== s || s.run !== run || !open || i === main || players[i] !== x) return;
-                    x.play(u, rects()[i] || r, function (e) { if (s.run === run) failed(i, s, String(e)); }, { vod: true, start: at, top: layout === OVER, soft: s.soft || softFirst(i), sub: asSub(i, s) });
+                    x.play(u, rects()[i] || r, function (e) { if (s.run === run) failed(i, s, String(e)); }, { vod: true, start: at, top: layout === OVER, soft: s.soft || softFirst(i), sub: asSub(i, s), hls: asHls(s) });
                     s.on = true;
                     applySound();
                 };

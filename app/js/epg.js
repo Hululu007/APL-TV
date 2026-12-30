@@ -262,7 +262,7 @@
     function off() { return TV.pref("tvGuide") === false; }
     /* Answers still on their way when the guide is switched off must not come back later: each load keeps
        the number of the guide it was started for, and clear() moves on to the next number. */
-    var gen = 0, loadingGen = 0, loadingSpan = "";
+    var gen = 0, loadingGen = 0, loadingSpan = "", mineBusy = false, mineAgain = false;
     function clear() { gen++; past = {}; pastAsked = {}; pastWait = {}; progs = {}; extra = {}; mine = {}; byName = {}; guideNames = {}; shortDone = {}; queue = []; loadedAt = 0; warmed = {}; fire(); }
     function loadAll(force) {
         // (2.5, #84) the guide off: the logos kept for channels without one still come (they are not the guide's)
@@ -296,7 +296,16 @@
             if (staleAt) loadedAt -= maxAge() - 10 * 60000;
             again();
             TV.heap("provider guide loaded");
-            loadMine(g).then(loadExtra).then(function () { TV.heap("public guides loaded"); });
+            /* (3.9, crash report #391: three of your guides added or taken out in a minute, all of them read three times at once) one
+               reading at a time: asked again meanwhile, once more after it */
+            if (mineBusy) { mineAgain = true; return; }
+            mineBusy = true;
+            (function read(g2) {
+                mineAgain = false;
+                loadMine(g2).then(function () { if (!mineAgain) return loadExtra(); }).then(function () { TV.heap("public guides loaded"); }, function (e) { TV.log("your guides: " + (e && e.message)); }).then(function () {
+                    if (mineAgain && !off()) read(gen); else mineBusy = false;
+                });
+            })(g);
         }, function (e) { loading = null; TV.log("guide: " + e.message); });
         return loading;
     }
@@ -952,6 +961,10 @@
         function files(code) {
             var urls = ["https://iptv-epg.org/files/epg-" + code + ".xml.gz"];
             if (EPGPW[code]) urls.push("https://epg.pw/xmltv/epg_" + code.toUpperCase() + ".xml.gz");
+            /* (3.9, report #533) some countries have no file there (HTTP 404): asked at each start, 10 s each behind a channel, the next
+               guides came 40 s late. Two days before it is asked again */
+            var none = TV.load("noGuide", {}) || {};
+            urls = urls.filter(function (u) { return Date.now() - (none[u] || 0) > 2 * 86400000; });
             return urls.reduce(function (p2, url) {
                 return p2.then(pace).then(function () {
                     if (g !== gen) return;
@@ -968,7 +981,10 @@
                         if (lg) TV.log("extra guide " + code.toUpperCase() + ": " + lg + " logos");
                         TV.log("extra guide " + code.toUpperCase() + " (" + url.split("/")[2] + "): " + n + " of " + still.length + " channels");
                         if (n) fire();
-                    }, function (e) { TV.log("extra guide " + code + " " + url.split("/")[2] + ": " + e.message); });
+                    }, function (e) {
+                        TV.log("extra guide " + code + " " + url.split("/")[2] + ": " + e.message);
+                        if (/HTTP 404\b/.test(e.message)) { var no = TV.load("noGuide", {}) || {}; no[url] = Date.now(); TV.save("noGuide", no); }
+                    });
                 });
             }, Promise.resolve());
         }
@@ -1533,11 +1549,16 @@
         try { return unq(decodeURIComponent(escape(global.atob(s || "")))); } catch (e) { try { return unq(global.atob(s || "")); } catch (e2) { return s || ""; } }
     }
     var queue = [], running = 0;
+    /* (3.9, report #523) a provider that refuses everything for a while (HTTP 403, 429…) was asked for each channel on screen, each time
+       under up to four names: 60 requests in 2 s, which can only make it refuse longer. Left alone for ten minutes */
+    var refusedSrc = {};
+    function refusing(id) { return Date.now() - (refusedSrc[id] || 0) < 600000; }
     function ensure(chans) {
         if (off()) return;
         chans.forEach(function (ch) {
             if (!ch || (ch.url && !/^stalker:/.test(ch.url)) || has(ch) || !ch.sid) return;   // M3U channels: XMLTV only
             if (shortDone[ch.id] && Date.now() - shortDone[ch.id] < 20 * 60 * 1000) return;
+            if (refusing(ch.src)) return;
             shortDone[ch.id] = Date.now();
             queue.push(ch);
         });
@@ -1546,7 +1567,7 @@
     function pump() {
         while (running < 3 && queue.length) {
             var ch = queue.shift(), src = TV.data.sourceOf(ch), g = gen;
-            if (!src || (src.type !== "xtream" && src.type !== "stalker")) continue;
+            if (!src || (src.type !== "xtream" && src.type !== "stalker") || refusing(src.id)) continue;
             running++;
             if (src.type === "stalker") {
                 (function (ch, g) {
@@ -1560,7 +1581,9 @@
                         return [(parseInt(p.start_timestamp, 10) || 0) * 1000, (parseInt(p.stop_timestamp, 10) || 0) * 1000, b64(p.title), b64(p.description)];
                     }).filter(function (p) { return p[0] && p[1] > p[0]; }).sort(function (a, b) { return a[0] - b[0]; });
                     if (l.length && g === gen) { progs["id|" + ch.id] = l; fire(); }
-                }).catch(function () {}).then(function () { running--; pump(); });
+                }).catch(function (e) {
+                    if (e && /^(401|403|429|451)$/.test(String(e.status)) && !refusing(src.id)) { refusedSrc[src.id] = Date.now(); TV.log("guide: the provider refuses (HTTP " + e.status + "), not asked for 10 minutes"); }
+                }).then(function () { running--; pump(); });
             })(ch, g);
         }
     }

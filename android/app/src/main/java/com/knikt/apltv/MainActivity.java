@@ -195,12 +195,8 @@ public class MainActivity extends Activity {
         player.shareWith(tellPause, tiles);
         // (2.5.7) Amazon's version: the sound stops for Alexa and for the other apps (SoundFocus.java)
         if ("amazon".equals(getString(R.string.apl_store))) player.soundFocus();
-        web = makePage();
-        stage.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
-
-        player.attach(web);
-        tiles.page(web);
+        player.attach(null);
 
         helper = new Helper(this);
         helper.start();
@@ -208,8 +204,24 @@ public class MainActivity extends Activity {
         // (2.3) the phone widget is offered on phones and tablets only (HomeWidget.java)
         new Thread(() -> HomeWidget.onlyOnPhones(getApplicationContext()), "apl-widget").start();
 
-        web.loadUrl(PAGE);
-        web.requestFocus();
+        /* (3.9, crash reports #244 #429 #516 #531: "not responding" at the start, on slow TVs) the window is drawn first, then the page is made: the
+           two in one go held the main thread for 3 to 7 s, and a key pressed before the window was there had Android show its "not
+           responding" box after 5 s. 2 s at most when nothing is drawn (the screen off) */
+        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                root.post(() -> firstPage());
+                return true;
+            }
+        });
+        root.postDelayed(this::firstPage, 2000);
+    }
+    private boolean firstMade = false;
+    private void firstPage() {
+        if (firstMade) return;
+        firstMade = true;
+        if (web != null) return;
+        if (visible) newPage(); else pageWanted = true;       // left before its page was made: made on the way back (onStart)
     }
 
     private static final String PAGE = "file:///android_asset/app/index.html";

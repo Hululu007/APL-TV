@@ -204,7 +204,9 @@
         // Arabic: Left goes forward, Right goes back (js/rtl.js)
         if ((code === KEY.LEFT || code === KEY.RIGHT) && TV.mirrored && TV.mirrored()) code = code === KEY.LEFT ? KEY.RIGHT : KEY.LEFT;
         if (code !== KEY.ENTER && !counts(e)) { e.preventDefault(); return; }
-        TV.keyAt = Date.now(); TV.keyCode = code;       // (2.5) the last key: js/core.js blackbox
+        if (!(TV.WEBOS && (code === 1536 || code === 1537))) { TV.keyAt = Date.now(); TV.keyCode = code; }       // (2.5) the last key: js/core.js blackbox (3.9: not an LG saying that its pointer shows or hides)
+        // (3.9) Back held, on a Samsung: its last word before the TV closes the app itself (js/crash.js)
+        if (e.repeat && code === KEY.RETURN && TV.TIZEN) { if (!TV.backHeld) { TV.backHeld = true; TV.blackbox.now(); } } else TV.backHeld = false;
         if (code === KEY.ENTER && swallowEnter) {
             // (3.4) a new click or tap (js/touch.js) is no rest of the Enter that closed a text: the next line, clicked at once, opened nothing
             if (!(e._aplTouch && !e.repeat) && Date.now() - swallowEnter < 450) { swallowEnter = Date.now(); e.preventDefault(); return; }

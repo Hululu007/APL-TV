@@ -59,6 +59,12 @@
         return words;
     }
 
+    // (3.9) a computer whose page crashed (desktop/main.js pageGone)
+    function desk() {
+        var why = "";
+        try { why = global.APLDesktop && global.APLDesktop.gone ? String(global.APLDesktop.gone() || "") : ""; } catch (e) {}
+        return why ? { page: { crashed: why !== "oom", why: why } } : null;
+    }
     function android() {
         try { return TV.ANDROID && global.APLAndroid && global.APLAndroid.crashReport ? JSON.parse(global.APLAndroid.crashReport() || "{}") : null; } catch (e) { return null; }
     }
@@ -79,7 +85,8 @@
     var vids = 0;               // (3.6) how many times the video just opened closed APL TV (vidCount)
     var seen = null;            // (2.1.3) the black box and Android's answer, read once (after4k)
     function last() {
-        var p = TV.blackbox && TV.blackbox.prev, a = android() || {};
+        var p = TV.blackbox && TV.blackbox.prev, a = android() || desk() || {};
+        if (tvBoot && !TV.ANDROID) a.boot = tvBoot;
         var onScreen = !!(p && p.v === 1 && p.shown && !p.end);
         var java = a.crash || null, page = a.page || null, exit = a.exit || null;
         seen = { p: p, exit: exit, java: java, page: page, onScreen: onScreen };
@@ -145,7 +152,9 @@
                #161, #177). A crash is opened again within minutes. (2.5) Whatever the session before was (it had to be
                long, the remote asleep): 48 of the 148 reports without a reason, 1 to 89 hours later. */
             var gap = p.at ? Date.now() - p.at : 0;
-            if (!standby && gap > 3600000) {
+            // (3.9, crash report #218: 17 MB left, a 4K channel just opened, opened again 97 min later) a TV that had no memory left did stop
+            var full = TV.TIZEN && +(/free (\d+) MB/.exec(String(p.mem || "")) || [])[1] < 45;
+            if (!standby && gap > 3600000 && !(full && gap < 12 * 3600000)) {
                 TV.log("last session ended " + Math.round(gap / 60000) + " min before this start, no reason given: the TV turned off, not reported");
                 return null;
             }
@@ -153,17 +162,25 @@
                plug, its power button, a restart: crash report #346, a TCL opened again 36 min later); an older Android says
                when it started (Crash.java). Within 10 minutes it is said in the report: a frozen TV is often unplugged. */
             var sdk = +(/\((\d+)\)\s*$/.exec(String(a.memory || "")) || [])[1] || 0;
-            restarted = TV.ANDROID && !TV.IOS && ((!exit && sdk >= 30) || (a.boot > 0 && a.boot > (p.at || 0) + 5000));
-            if (!standby && restarted && gap > 10 * 60000) {
+            // (3.9) a Samsung or an LG: its helper says for how long the TV has been on (tvStart below)
+            // (3.9, crash report #492) a box unplugged, back with its clock a year behind: its last note is "later" than now
+            var clock = TV.ANDROID && !TV.IOS && !!p.at && gap < -3600000;
+            restarted = (TV.ANDROID && !TV.IOS && (clock || (!exit && sdk >= 30) || (a.boot > 0 && a.boot > (p.at || 0) + 5000))) || (tvBoot > 0 && tvBoot > (p.at || 0) + 5000);
+            if (!standby && restarted && (gap > 10 * 60000 || clock)) {
                 TV.log("last session ended with the device itself (" + (a.boot > p.at ? "it started again after" : "Android gives no reason") + ", opened again " + Math.round(gap / 60000) + " min later): not reported");
                 return null;
             }
+            /* (3.9, crash reports #452 #444) paused, then opened again five minutes later or more: someone who had finished, and turned the
+               TV off. Sooner, it is reported, with "paused" in it */
+            if (!standby && p.paused && gap > 5 * 60000) { TV.log("last session ended while paused, opened again " + Math.round(gap / 60000) + " min later: the TV turned off, not reported"); return null; }
             /* An iPhone: back on screen, then nothing more in the same moment. Its app switcher shows the app for an instant
                before it is swiped away (crash report #395: three times in a day, each time "back on screen 0 s before").
                A page or an app that iOS itself stopped says so (page, java above). */
             if (TV.IOS && p.back && p.at - p.back < 1500) { TV.log("last session ended as it came back on screen: closed from the app switcher, not reported"); return null; }
             /* (3.6) a Samsung: the remote's EXIT, held, has the TV close the app itself, and the page hears no more than the
                key (crash report #457: "last key EXIT 0 s before"). Closed by the person */
+            // (3.9, #486) or its Back, held: Samsung's remotes without an EXIT key close the app that way
+            if (TV.TIZEN && p.key === TV.KEY.RETURN && p.held && p.idle < 5000) { TV.log("last session ended with the remote's Back key held: closed by the person, not reported"); return null; }
             if (TV.TIZEN && p.key === TV.KEY.EXIT && p.idle < 5000) { TV.log("last session ended right after the remote's EXIT key: closed by the person, not reported"); return null; }
             // (2.2.1) a browser: a tab closed, a computer asleep or a tab the browser dropped look the same (#187)
             if (TV.WEB) { TV.log("last session ended without a word in a browser: not reported"); return null; }
@@ -182,13 +199,17 @@
         } else if (page) {
             kind = "page";
             why = page.crashed ? "its page crashed" : "the TV stopped it to free memory";
-            reason = "The page's process " + (page.crashed ? "crashed" : "was stopped by Android") + " (the app opened a new page)";
+            reason = "The page's process " + (page.crashed ? "crashed" : page.why ? "ran out of memory" : "was stopped by Android") + (page.why ? " (" + page.why + ")" : "") + " (the app opened a new page)";
         } else if (exit) {
             kind = /memory/i.test(exit.reason) ? "memory" : exit.reason === "crash" || exit.reason === "native crash" ? "crash" : "closed";
             why = kind === "memory" ? "the TV closed it to free memory" : exit.reason === "not responding" ? "it stopped answering" : kind === "crash" ? "an error in the app" : "";
             reason = "Android: " + exit.reason + (exit.desc ? " (" + exit.desc + ")" : "") + (exit.importance ? ", " + ({ 100: "on screen", 125: "foreground service", 200: "visible", 230: "perceptible", 300: "service", 400: "in the background" }[exit.importance] || "importance " + exit.importance) : "") + (exit.pss ? ", memory " + Math.round(exit.pss / 1024) + " MB" : "")
                      + (exit.trace ? (exit.reason === "native crash" ? "\n\nwhere it crashed (Android's tombstone):\n" : "\n\nmain thread (Android's trace):\n") + exit.trace : "");   // (2.0.1) where it froze, (2.4) where it crashed
         }
+        /* (3.9) Android 10 and older give no reason, but the app wrote down where its main thread stood still (Stuck.java): 13 such
+           reports said nothing of it */
+        if (!java && !page && !exit && a.stuck && p && a.stuck.at > p.at - 60000 && a.stuck.at < p.at + 180000)
+            reason = (reason ? reason + "\n\n" : "") + "The app stood still " + Math.round(Math.abs(p.at - a.stuck.at) / 1000) + " s " + (a.stuck.at > p.at ? "after" : "before") + " its last note:\n" + String(a.stuck.text || "").slice(0, 3000);
         if (!why && reopened >= 0) why = "opened again " + (reopened < 120 ? reopened + " min" : Math.round(reopened / 60) + " h") + " later";
         return {
             app: "APL TV", id: TV.uid() + Math.random().toString(36).slice(2, 6),
@@ -242,7 +263,7 @@
         if (vids) out.push("just after a video was opened" + (vids > 1 ? ", " + vids + " times with this one" : ""));
         if (p.back) out.push("back on screen " + span(p.at - p.back) + " before");
         if (p.yt) out.push("a YouTube video in the page");                                                    // (3.8.3) js/core.js blackbox yt
-        var day = (TV.load("stops", null) || []).filter(function (t) { return Date.now() - t < 86400000 && t !== p.at; });
+        var day = (TV.load("stops", null) || []).filter(function (t) { return Date.now() - t < 86400000 && !(Math.abs(t - p.at) < 90000); });         // (data.js capBudget may have counted it)
         day.push(p.at);
         TV.save("stops", day.slice(-20));
         if (day.length > 1) out.push(day.length + " stops in a day");
@@ -382,7 +403,8 @@
             then = then || function () {};
             // (2.5) the newer of the last session's two notes first (js/core.js blackbox, 1.5 s at most)
             var bb = TV.blackbox;
-            if (bb && bb.ready) bb.ready.then(function () { look(then); }, function () { look(then); }); else look(then);
+            var go = function () { tvStart(bb && bb.prev, function () { look(then); }); };
+            if (bb && bb.ready) bb.ready.then(go, go); else go();
         },
         // (3.4, crash reports #432 #437) it stopped answering last time, or keeps closing (js/updater.js oldApp)
         froze: function () { return froze; },
@@ -390,6 +412,22 @@
         mask: mask,
         vidKey: vidKey, vidClosed: vidClosed, vidFine: vidFine
     };
+    /* (3.9) A Samsung or an LG whose last session ended without a word: did the TV itself start again since (its plug, its power
+       button held)? Its helper knows for how long the TV has been on (service.js /ping, up). 6 s at most, only after such an end */
+    var tvBoot = 0;
+    function tvStart(p, then) {
+        var over = false, H = TV.helper;
+        function end() { if (over) return; over = true; then(); }
+        if (!(TV.TIZEN || TV.WEBOS) || !p || p.v !== 1 || !p.shown || p.end || !(Date.now() - p.at < 3600000) || !H || !H.upFor) { end(); return; }
+        setTimeout(end, 6000);
+        H.upFor().then(function (s) { if (s > 0) tvBoot = Date.now() - s * 1000; end(); }, end);
+    }
+    function askLight(then) {
+        TV.save("lightAsked", 1);
+        TV.alert({ title: T("Turn On Light Mode?"), message: T("APL TV closed on this TV, which has little memory. Light Mode uses less of it.") + " " + T("APL TV restarts to apply it."),
+            buttons: [{ label: T("Turn On"), run: function () { TV.log("Light Mode: Automatic again, asked after a stop"); TV.setPref("lightMode", "auto"); setTimeout(function () { global.location.reload(); }, 300); } },
+                      { label: T("Not Now"), run: then }], onCancel: then });
+    }
     var froze = false;
     function look(then) {
         var r = null;
@@ -399,7 +437,14 @@
         froze = r.why === "it stopped answering" || (TV.load("stops", null) || []).filter(function (t) { return Date.now() - t < 86400000; }).length >= 3;
         TV.log("the last session stopped on screen (" + r.kind + (r.why ? ", " + r.why : "") + ", " + Math.round(r.upFor / 60) + " min after its start)");
         // Android closed it for memory, on a TV with little of it, Light Mode turned off (a crash report: 3 times in a row)
-        if (r.kind === "memory" && TV.ANDROID && (TV.LOW_RAM || TV.AUTO_LIGHT) && !TV.SMALL) setTimeout(function () { TV.toast(T("Android closed APL TV to free memory. Light Mode (Settings > Display) keeps it open on this TV."), true); }, 8000);
+        /* (3.9, ten crash reports from three TVs of 0.9 to 1.5 GB) Light Mode turned off by its owner on a TV that needs it: a line at the
+           bottom said so once, for 5 seconds. Asked now, once: after a stop for memory, or the second one in a day */
+        if (TV.LIGHT_HERE && TV.AUTO_LIGHT && !TV.SMALL && !TV.load("lightAsked", 0) && (r.kind === "memory" || (TV.load("stops", null) || []).filter(function (t) { return Date.now() - t < 86400000; }).length >= 2)) {
+            var then0 = then;
+            then = function () { askLight(then0); };
+        }
+        // (3.9, crash report #503) an LG with little memory that draws its pages in 4K: 1080p is proposed again (js/app.js uhdHint)
+        if (TV.UHD_PAGE && TV.AUTO_LIGHT) TV.save("uhdHint", 0);
         after4k();
         try { if (TV.ytStopped && seen) TV.ytStopped(seen.p, /rtk::media::egl|eglCreateImage/i.test(r.reason)); } catch (e) { TV.log("youtube check: " + e.message); }      // (3.8.3)
         var pref = TV.pref("crashReports") || "ask";

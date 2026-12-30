@@ -1476,6 +1476,13 @@
                 ["globe", T("Cinema Passport")], ["moon", T("Family Mode")], ["ticket", T("Lobby Poster")], ["quality", T("Sharper Picture"), !TV.sharper], ["friends", T("Six Profiles, Kids Profiles")], ["starLine", T("Map of Episode Ratings")], ["cc", T("Automatic Subtitle Timing")], ["speaker", T("Theme Music"), !TV.themeMusic || TV.PHONE], ["star", T("3D Themes"), !(TV.worlds && TV.worlds.can)]
         ].filter(function (x) { return !x[2]; });
     }
+    // APL Launcher's icon, inside the script: an app that updates its pages alone gets no new picture file
+    var LAUNCHER_ICON = "data:image/jpeg;base64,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";
+    // (APL Launcher 2.1) the same account and the same plan there: what Supporter brings to it, by the names it gives them
+    function launcherHas() {
+        return [["sparkles", T("Styles")], ["heart", T("Family Album")], ["film", T("My Video")], ["clock", T("StandBy Clocks")], ["home", T("Scenes")], ["bell", T("Live Doorbell")],
+                ["moon", T("Tonight")], ["eye", T("Museum")], ["pip", T("Live Activities")]];
+    }
     // the six shown first (those this screen has, then the next ones of the list)
     var FIRST = ["star", "film", "bell", "mic", "friends", "ask"];
     function few(all) { return FIRST.map(function (k) { return all.filter(function (x) { return x[0] === k; })[0]; }).filter(Boolean).concat(all.filter(function (x) { return FIRST.indexOf(x[0]) < 0; })).slice(0, 6); }
@@ -1490,15 +1497,20 @@
                           { label: T("Later"), run: function () { if (after) after(); } }], onCancel: function () { if (after) after(); } });
             return;
         }
-        /* (3.0) few words: six of the things it adds, the prices in large, the code to scan. The whole list is one press away */
-        var all = supports(), node = el("div", "supn", "<div class='supn__l is-few'>" + few(all).map(line).join("") + "</div>"), side = el("div", "supn__r");
+        /* (3.0) few words: some of the things it adds, the prices in large, the code to scan. The whole list is one press
+           away. (APL Launcher 2.1) one plan for both apps: a card each */
+        var all = supports(), more = launcherHas(), n = TV.PORTRAIT ? 4 : 6, side = el("div", "supn__r"),
+            node = el("div", "supn", "<div class='supn__apps'>" + app(0, few(all).slice(0, n)) + app(1, more.slice(0, n)) + "</div>");
+        function app(two, l) {
+            return "<div class='supn__app'><div class='supn__h'><img alt='' src='" + (two ? LAUNCHER_ICON : "icon-square.png") + "'><b dir='ltr'>" + (two ? "APL Launcher" : "APL TV") + "</b><i>" + esc(two ? T("A home screen for your TV") : T("This app")) + "</i></div><div class='supn__l'>" + l.map(line).join("") + "</div></div>";
+        }
         function line(x) { return "<span>" + TV.icon(x[0], 30) + "<b>" + esc(x[1]) + "</b></span>"; }
         function price(n, l) { return "<span><b dir='ltr'>" + esc(String(n).replace(/[\u200e\u200f]/g, "")) + "</b><i>" + esc(l) + "</i></span>"; }
         if (!here) side.appendChild(TV.qr.canvas(supportLink(), 176));
-        side.appendChild(el("div", "supn__t", "<div class='supn__p'>" + (yuan() ? price("¥100", T("a year")) + price("¥200", T("for life")) : price(usd(2.49), T("a month")) + price(usd(14.99), T("a year")) + price(usd(29.99), T("for life"))) + "</div>" + (yuan() ? cnPay() : "") + "<p class='is-soft'>" +
+        side.appendChild(el("div", "supn__t", "<div class='supn__one'>" + esc(T("One payment, both apps")) + "</div><div class='supn__p'>" + (yuan() ? price("¥100", T("a year")) + price("¥200", T("for life")) : price(usd(2.49), T("a month")) + price(usd(14.99), T("a year")) + price(usd(29.99), T("for life"))) + "</div>" + (yuan() ? cnPay() : "") + "<p class='is-soft'>" +
             esc(SUPPORT_URL.replace(/^https:\/\//, "")) + (yuan() ? "" : " <span class='dot'></span> " + esc(T("VAT not included"))) + "</p>" + (inn ? "<p class='is-soft'>" + esc(T("Sign in there with {email}.", { email: A.email() })) + "</p>" : "")));
         node.appendChild(side);
-        var msg = what ? T("{what} comes with Supporter.", { what: what }) : T("APL TV stays free. Supporter adds more.");
+        var msg = what ? T("{what} comes with Supporter.", { what: what }) : T("Both apps stay free. Supporter adds more to each.");
         function back() { if (after) after(); }
         var buttons = [];
         if (inn) buttons.push({ label: T("Check Again"), run: function () {
@@ -1511,8 +1523,8 @@
         else buttons.push({ label: T("Sign In"), run: function () { if (TV.setup && TV.setup.account) TV.setup.account(); else back(); } });
         if (here) buttons.push({ label: T("Open the Site"), run: function () { if (!openSite(supportLink())) TV.toast(SUPPORT_URL.replace(/^https:\/\//, "")); back(); } });
         function again() { TV.becomeSupporter(what, after); }
-        if (all.length > 6) buttons.push({ label: T("See Everything"), run: function () {
-            TV.alert({ title: T("Supporter"), cls: "is-sup", node: el("div", "supn", "<div class='supn__l'>" + all.map(line).join("") + "</div>"), buttons: [{ label: T("Back"), run: again }], onCancel: again });
+        if (all.length > n) buttons.push({ label: T("See Everything"), run: function () {
+            TV.alert({ title: T("Supporter"), cls: "is-sup", node: el("div", "supn is-all", "<div class='supn__apps'>" + app(0, all) + app(1, more) + "</div>"), buttons: [{ label: T("Back"), run: again }], onCancel: again });
         } });
         buttons.push({ label: T("Later"), run: back });
         TV.alert({ title: T("Become a Supporter"), cls: "is-sup", message: msg, node: node, buttons: buttons, onCancel: back });

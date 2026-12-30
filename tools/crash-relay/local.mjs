@@ -24,7 +24,7 @@ globalThis.fetch = async (url, o) => {
     if (/\/comments$/.test(url)) return new Response(JSON.stringify({ id: 1 }), { status: 201 });
     return new Response(JSON.stringify({ number: next++ }), { status: 201 });
 };
-const env = { GITHUB_TOKEN: "fake-token", REPO: "Knikt/apl-tv-crashes" };
+const env = { GITHUB_TOKEN: "fake-token", REPO: "Knikt/apl-tv-crashes", REPO_LAUNCHER: "Knikt/apl-launcher-crashes" };
 
 if (test) {
     let ok = true;
@@ -62,6 +62,32 @@ if (test) {
     expect(calls.length === n0 + 3 && /\/issues$/.test(calls[n0 + 2].url), "another screen of the same model: its own issue");
     await send(man("rrrr04", { model: "Other TV" }), "5.5.5.5");
     expect(calls.length === n0 + 4 && /\/issues$/.test(calls[n0 + 3].url), "the same address, another TV: its own issue");
+    // APL Launcher's reports (its js/crash.js): a repository, limits and a memory of their own
+    const TV = /\/repos\/Knikt\/apl-tv-crashes\//, LAU = /\/repos\/Knikt\/apl-launcher-crashes\//;
+    expect(calls.length > 0 && calls.every((c) => TV.test(c.url)), "every APL TV report so far went to APL TV's repository");
+    n0 = calls.length;
+    const lau = (id, extra) => rep(id, Object.assign({ app: "APL Launcher", version: "2.2.0", platform: "tizen", model: "LS32CM801UUXEN", kind: "closed", why: "opened again 40 s later", reason: "" }, extra || {}));
+    r = await send(lau("llll01"), "7.7.7.7");
+    expect(r.status === 200 && LAU.test(calls[n0].url) && /^\[tizen 2\.2\.0\] Closed unexpectedly: opened again 40 s later/.test(calls[n0].b.title), "the launcher, in its own repository: " + calls[n0].b.title);
+    expect(/\| APL Launcher \| 2\.2\.0/.test(calls[n0].b.body) && /APL Launcher's log/.test(calls[n0].b.body) && !/APL TV/.test(calls[n0].b.body), "its body names the launcher only");
+    r = await send(lau("llll02", { kind: "start", why: "the update 2.2.1 did not start, back to 2.2.0" }), "7.7.7.7");
+    expect(/Did not start: the update 2\.2\.1/.test(calls[n0 + 1].b.title), "a start that failed: " + calls[n0 + 1].b.title);
+    await send(rep("llll03", { version: "8.0.0", platform: "tizen", reason: "same words" }), "7.7.7.7");
+    await send(lau("llll04", { version: "8.0.0", model: "Amazon AFTSS", kind: "crash", reason: "same words" }), "7.7.7.7");
+    expect(calls.length === n0 + 4 && TV.test(calls[n0 + 2].url) && LAU.test(calls[n0 + 3].url) && /\/issues$/.test(calls[n0 + 3].url), "the same crash in the two apps: one issue in each repository");
+    await send(rep("llll07", { version: "8.0.0", platform: "tizen", reason: "same words" }), "7.7.7.8");
+    await send(lau("llll08", { version: "8.0.0", model: "Amazon AFTSS", kind: "crash", reason: "same words" }), "7.7.7.8");
+    expect(calls.length === n0 + 6 && TV.test(calls[n0 + 4].url) && LAU.test(calls[n0 + 5].url) && calls.slice(n0 + 4, n0 + 6).every((c) => /\/comments$/.test(c.url)), "again: a comment, each in its own repository");
+    const n1 = calls.length, alone = Object.assign({}, env); delete alone.REPO_LAUNCHER;
+    const only = (b) => worker.fetch(new Request("https://relay/report", { method: "POST", body: JSON.stringify(b), headers: { "CF-Connecting-IP": "7.7.7.9" } }), alone);
+    r = await only(lau("llll09", { version: "8.1.0" }));
+    expect(r.status === 503 && calls.length === n1, "the launcher's repository not set: refused, never sent to APL TV's");
+    r = await only(rep("llll10", { version: "8.1.0" })); expect(r.status === 200 && TV.test(calls[n1].url), "and APL TV's still pass");
+    let many = 0;
+    for (let i = 0; i < 8; i++) many = (await send(lau("mmmm" + i + "x", { version: "3.0." + i }), "7.7.7.7")).status;
+    expect(many === 429, "too many from one launcher: 429");
+    r = await send(rep("llll05", { version: "8.0.1" }), "7.7.7.7"); expect(r.status === 200, "APL TV on the same TV still gets through");
+    r = await send(lau("llll06", { app: "constructor" }), "7.7.7.7"); expect(r.status === 400, "an app's name that is not one: 400");
     let last = 0;
     for (let i = 0; i < 8; i++) last = (await send(rep("ffff" + i + "xx", { version: "2.0." + i }), "9.9.9.9")).status;
     expect(last === 429, "too many from one screen in an hour: 429");

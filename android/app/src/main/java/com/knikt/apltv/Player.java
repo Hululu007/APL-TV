@@ -73,6 +73,7 @@ final class Player {
     }
     private static final class Selector extends DefaultTrackSelector {
         Selector(android.content.Context c) { super(c); }
+        Selector(android.content.Context c, androidx.media3.common.TrackSelectionParameters p) { super(c, p); }
         void again() { invalidate(); }
     }
     private com.knikt.apltv.mp2.Mp2Guard guard;
@@ -138,7 +139,11 @@ final class Player {
        back on (Settings > Playback) */
     static volatile boolean noUhd = false;
     /* (3.0) Read ahead, off the main thread (MainActivity.onCreate): the first channel no longer waits for it */
+    /* (3.9, crash report #454) what a player asks Android's settings when it is made (the captions of the device…), asked here once: the
+       main thread waited more than 5 s for that answer on a busy TV, and Android closed APL TV */
+    static volatile DefaultTrackSelector.Parameters params = null;
     static void warm(android.content.Context c) {
+        try { params = DefaultTrackSelector.Parameters.getDefaults(c); } catch (Throwable ignored) { /* then asked when needed, as before */ }
         try {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             com.knikt.apltv.mp2.Mp2Guard.load(c); VideoGuard.load(c);
@@ -236,7 +241,7 @@ final class Player {
 
     private void ensure() {
         if (exo != null) return;
-        selector = new Selector(act);
+        selector = params != null ? new Selector(act, params) : new Selector(act);
         selector.setParameters(selector.buildUponParameters().setTunnelingEnabled(tunnel));
         /* IPTV MPEG-TS streams: keyframes not always marked. (2.4, Reddit No_Concept6412) Access units no longer found by
            the slices by default: with the delimiters every H.264 stream in MPEG-TS has, each picture was cut in two

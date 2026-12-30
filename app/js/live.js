@@ -129,7 +129,7 @@
     }
     function wallOpen() {
         var ch = grid && grid.items[grid.index], c = grid && grid.cards[grid.index], r, b, box, pts, q;
-        if (!visible || !wallOn() || !ch || !c || !playing || playing.id !== ch.id || cameFor !== ch.id || TV.player.state() === "NONE" || TV.osd.isOpen() || TV.multiview.isOpen()) return;
+        if (!visible || !wallOn() || !ch || !c || !playing || playing.id !== ch.id || cameFor !== ch.id || TV.player.state() === "NONE" || cornered() || TV.osd.isOpen() || TV.multiview.isOpen()) return;
         r = wallRect(c); box = gridBox.getBoundingClientRect(); q = c.getBoundingClientRect();
         if (!r || q.top < box.top - 24 || q.bottom > box.bottom + 24) return;          // scrolled out of sight with a mouse or a finger
         wallClose();
@@ -678,7 +678,7 @@
         TV.player.play(addr, playOpts = { shapeKey: "live:" + ch.id,
             live: !own, one: +((D.sourceOf(ch) || {}).account || {}).max === 1, waited: waited, src: ch.src, start: own ? own.start : 0, rect: rect || FULL,
             // (3.8.1, report 471) going back in a channel known to be 4K, whatever its name: in 4K mode at once (each press opened the picture twice)
-            uhd: ch.q === "4K" || !!url && !own && TV.player.known4k(D.streamUrl(ch)),
+            uhd: (ch.q === "4K" && !hdNamed4k[ch.id]) || !!url && !own && TV.player.known4k(D.streamUrl(ch)),
             onEnded: own ? function () { TV.own.ended(ch, own); } : null,
             buf: even ? LIVE_BUF[bufLevel(ch)] : null,
             onHiccup: even ? function (why) { hiccup(ch, why, rect); } : null,
@@ -686,10 +686,11 @@
             onReady: own ? function () { own.ear = 0; setTimeout(hear, 0); } : null,
             onPlaying: function () { wait.classList.add("is-hidden"); if (own) setTimeout(hear, 600); if (TV.osd.playing()) TV.osd.buffering(false); if (own && !own.said) { own.said = 1; TV.own.started(ch, own); } },
             // the picture moves: no spinner left, in Live TV or full screen
-            onTime: function (ms) { if (own) TV.own.time(ch, own); if (!seen && more.tell) TV.toast(more.tell, true); if (!seen) { cameFor = ch.id; wallSoon(0); } seen = true; if (!wait.classList.contains("is-hidden")) wait.classList.add("is-hidden"); if (TV.osd.playing()) TV.osd.buffering(false); if (even) hiccupFree(ch); if (more.onTime) more.onTime(ms); },
+            onTime: function (ms) { if (own) TV.own.time(ch, own); if (!seen && !url && !own) said4k(ch); if (!seen && more.tell) TV.toast(more.tell, true); if (!seen) { cameFor = ch.id; wallSoon(0); } seen = true; if (!wait.classList.contains("is-hidden")) wait.classList.add("is-hidden"); if (TV.osd.playing()) TV.osd.buffering(false); if (even) hiccupFree(ch); if (more.onTime) more.onTime(ms); },
             onReconnect: function (n) {
                 if (more.over && more.over()) return;                      // (3.8.2, #248) the end of what a pause kept
-                if (even && seen && hiccup(ch, "reconnect", rect)) return;
+                // (3.9, reports #465 #470) n = 0: opened again because APL TV came back in front, nothing wrong with the channel
+                if (even && seen && n && hiccup(ch, "reconnect", rect)) return;
                 askAccount();
                 if (n >= 2 && n < 4 && !more.waited && wait4(ch)) { waited = true; if (TV.osd.playing()) TV.osd.buffering(true); else wait.classList.remove("is-hidden"); return; }          // (3.8.1)
                 if (n >= 2 && tryTs(true)) return;
@@ -1258,7 +1259,10 @@
     TV.views = TV.views || {};
     /* (3.8.1) the picture under the page's top. After full screen on a phone the top came back once the picture was placed: it
        stayed 112 too high, under the switch (js/app.js headMoved calls this) */
-    function place() { if (visible && playing && !TV.osd.isOpen() && !(TV.multiview && TV.multiview.isOpen())) TV.player.setRect(rectNow()); }
+    /* (3.9, #264, thanks adalbertovpf) never a video in the corner (picture in picture): with the channels in a list, this page
+       took its picture for its own box, and the corner stayed black on every page after */
+    function cornered() { return !!(TV.osd.pip && TV.osd.pip.on()); }
+    function place() { if (visible && playing && !cornered() && !TV.osd.isOpen() && !(TV.multiview && TV.multiview.isOpen())) TV.player.setRect(rectNow()); }
     view.relayout = place;
     TV.views.live = view;
     /* ---------- the provider's replay (catch-up): a past programme played from the provider's archive ----------
@@ -1463,6 +1467,20 @@
         TV.save("liveBuf", m);
     }
     // true: the channel was started again in HLS
+    /* (3.9, crash reports #517 #218 #487) Samsung: a channel named 4K was always opened in Samsung's 4K mode; 24 of 27 of those in the
+       reports had a picture of 1080p or less, on TVs with 17 to 27 MB left. Its real picture is known after its first opening: the next
+       ones without that mode. A picture that becomes 4K one day is opened again in 4K mode by js/player.js, and is no longer in this list */
+    var hdNamed4k = TV.load("hdNamed4k", {}) || {};
+    function said4k(ch) {
+        if (!TV.TIZEN || ch.q !== "4K") return;
+        var si = TV.player.streamInfo(), hd = !!(si && si.w > 0 && si.w < 2600), k;
+        if (!si || !(si.w > 0) || hd === !!hdNamed4k[ch.id]) return;
+        if (hd) { hdNamed4k[ch.id] = 1; TV.log("named 4K, its picture is " + si.w + "x" + si.h + ": without the 4K mode from now on"); }
+        else delete hdNamed4k[ch.id];
+        k = Object.keys(hdNamed4k);
+        if (k.length > 400) k.slice(0, 100).forEach(function (x) { delete hdNamed4k[x]; });
+        TV.save("hdNamed4k", hdNamed4k);
+    }
     function hiccup(ch, why, rect) {
         var cur = TV.player.current();
         if (playing !== ch || !cur || cur.opts !== playOpts) return false;
@@ -1529,6 +1547,8 @@
     }
     if (TV.turned) TV.turned(function () { if (visible && TV.WIDE) rectNow(); });
     TV.live = { logoFits: logoFits, logosAgain: function () { if (built && cards) cards.refresh(); },          // (2.5.2) js/epg.js: a logo pack came or went
+        // (3.9, #264) the channels in a list: the place of its picture, empty while a video is in the corner (js/osd.js pipRect)
+        box: function () { return visible && listOn && stage && stage.offsetWidth ? rectNow() : null; },
         stageTap: stageTap, current: current, playingNow: function () { return playing; }, play: function (ch, ctx) { fullScreen(ch, ctx); }, findNumber: findNumber, playChannel: function (ch, rect, url, more) { playChannel(ch, rect, url, more); },
         // (2.3) js/sports.js: the channel behind its banner stopped (not one you watch)
         stopped: function () { if (!TV.osd.playing()) { clearTimeout(previewTimer); playing = null; markPlaying(); } },          // (2.5) js/guide.js stopped it, or the sleep timer (js/osd.js)

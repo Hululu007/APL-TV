@@ -22,11 +22,12 @@ import java.util.Map;
    writes down what holds the device: added to the report if Android ends the app, a line in the helper's log if the
    main thread answers again. It only reads, and does nothing the rest of the time. */
 final class Stuck implements Runnable {
-    private static final String FILE = "stuck.txt";
+    private static final String FILE = "stuck.txt", LAST = "stuck-last.txt";
     private static final long SILENT = 3000;
     private static volatile boolean started = false;
     private final Context app;
     private volatile long answered = 0;
+    private static final long born = SystemClock.elapsedRealtime();
     private Stuck(Context c) { app = c; }
 
     static void watch(Context c) {
@@ -38,14 +39,29 @@ final class Stuck implements Runnable {
     }
     /* What was written during the stop that ended at this time (Crash.lastExit), or null */
     static String before(Context c, long end) {
-        File f = new File(c.getFilesDir(), FILE);
-        if (!f.exists() || f.length() > 20000 || Math.abs(end - f.lastModified()) > 180000) return null;
+        File f = new File(c.getFilesDir(), LAST);
+        if (!f.exists() || Math.abs(end - f.lastModified()) > 180000) return null;
+        return text(f);
+    }
+    // (3.9) Android 10 and older, which say nothing of how an app ended: what was written last, with its time (js/crash.js)
+    static org.json.JSONObject last(Context c) {
+        File f = new File(c.getFilesDir(), LAST);
+        String t = f.exists() ? text(f) : null;
+        if (t == null) return null;
+        try { return new org.json.JSONObject().put("at", f.lastModified()).put("text", t); } catch (Exception e) { return null; }
+    }
+    private static String text(File f) {
+        if (f.length() > 20000) return null;
         byte[] b = new byte[(int) f.length()];
         try (FileInputStream in = new FileInputStream(f)) { int n = in.read(b); return n > 0 ? new String(b, 0, n, StandardCharsets.UTF_8) : null; }
         catch (Exception e) { return null; }
     }
 
     @Override public void run() {
+        /* (3.9, crash report #446) the last session's own file, before this one writes: a slow start wrote over it, and the report showed that
+           start as "where it froze" */
+        File now = new File(app.getFilesDir(), FILE);
+        if (now.exists()) now.renameTo(new File(app.getFilesDir(), LAST));
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
         final Handler main = new Handler(Looper.getMainLooper());
         for (;;) {
@@ -70,7 +86,21 @@ final class Stuck implements Runnable {
     private static String look() {
         StringBuilder b = new StringBuilder("main thread silent for 3 s, at ");
         StackTraceElement[] st = Looper.getMainLooper().getThread().getStackTrace();
-        for (int i = 0; i < st.length && i < 8; i++) b.append(i > 0 ? " < " : "").append(st[i].getClassName().replaceAll("^.*\\.", "")).append('.').append(st[i].getMethodName());
+        // (3.9, crash reports #405 #454 #506) up to our own line, however deep: 8 lines did not say who had asked
+        boolean ours = false;
+        for (int i = 0; i < st.length && (i < 8 || (!ours && i < 60)); i++) {
+            boolean mine = st[i].getClassName().startsWith("com.knikt");
+            ours |= mine;
+            if (i < 8 || mine) b.append(i > 0 ? " < " : "").append(st[i].getClassName().replaceAll("^.*\\.", "")).append('.').append(st[i].getMethodName());
+        }
+        b.append("\n").append((SystemClock.elapsedRealtime() - born) / 1000).append(" s after the start");
+        // nothing to do, and yet no answer: what waits in its queue
+        if (st.length > 1 && (st[0].getMethodName().startsWith("nativePoll") || st[1].getMethodName().startsWith("nativePoll"))) {
+            final StringBuilder q = new StringBuilder();
+            final int[] n = { 0 };
+            try { Looper.getMainLooper().dump(l -> { if (n[0]++ < 8) q.append("\n  ").append(l.trim()); }, ""); } catch (Throwable ignored) {}
+            b.append("\nits queue:").append(q);
+        }
         Map<String, long[]> one = threads();
         SystemClock.sleep(500);
         Map<String, long[]> two = threads();

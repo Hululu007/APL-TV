@@ -1050,7 +1050,8 @@
         var cur = st.length ? TV.stremio.chosen(sUrl) : null;
         addonItems(items, st, others, function (x, i) {
             var on = pref && (cur ? x.link === cur : i === 0);
-            return { label: x.label, tag: x.ready ? T("Ready") : "", check: on, focus: on, run: function () {
+            var tg = TV.stremio.tagOf(x);
+            return { label: x.label, tag: tg.tag || "", value: tg.value, check: on, focus: on, run: function () {
                 TV.stremio.choose(sUrl, x);
                 if (fromPl) setSeriesPrefers(it, true);
                 TV.toast(T("Version changed: {name}", { name: x.label }));
@@ -1199,7 +1200,8 @@
     /* A stream this TV cannot play: a torrent without Stremio's app on the TV (install it), a link needing headers */
     function othersItems(list) {
         return list.map(function (x) {
-            return { label: x.label + " · " + (x.why === "torrent" ? (TV.NO_HELPER ? T("Debrid Service") : T("Install Stremio")) : T("Needs a Streaming Server")), run: function () {
+            var tg = x.s ? TV.stremio.tagOf(x) : x;                   // (3.9, #263) its seeders
+            return { label: x.label, sub: x.why === "torrent" ? (TV.NO_HELPER ? T("Debrid Service") : T("Install Stremio")) : T("Needs a Streaming Server"), tag: tg.tag || "", value: true, run: function () {
                 TV.alert({ title: x.why === "torrent" ? T("A Torrent") : T("A Protected Link"),
                            message: TV.NO_HELPER ? T("On this TV, torrents play through a debrid service: Settings › Add a Playlist › Debrid Service.") : T("To play torrents, install the Stremio app on this TV (APL TV then uses its torrent engine), or add a debrid service in Settings › Add a Playlist.") });
             } };
@@ -1252,7 +1254,7 @@
             var S = TV.stremio, end = " · " + just.name;
             function bare(l) { l = String(l || ""); return l.length > end.length && l.slice(-end.length) === end ? l.slice(0, -end.length) : l; }
             st.forEach(function (x, i) { if (just.pl || !S.gaveIt(x, just.name)) return; var o = make(x, i); o.label = bare(x.label); o._key = just.name + "\n" + x.label; items.push(o); });
-            if (!just.pl) items.push.apply(items, othersItems(others.filter(function (x) { return S.gaveIt(x, just.name); }).map(function (x) { return { label: bare(x.label), why: x.why }; })));
+            if (!just.pl) items.push.apply(items, othersItems(others.filter(function (x) { return S.gaveIt(x, just.name); }).map(function (x) { return { label: bare(x.label), why: x.why, tag: TV.stremio.tagOf(x).tag }; })));
             return;
         }
         var rest = TV.stremio.byAddon(others);
@@ -1263,7 +1265,7 @@
             short.forEach(function (o) { items.push(o); });
             if (left) items.push({ label: T("{n} More", { n: left }), icon: "chevron", _key: name + "\nmore", run: function () { TV.menu(name, list); } });
         }
-        function cant(r) { return othersItems(r.list.map(function (e) { return { label: e.label, why: e.x.why }; })); }
+        function cant(r) { return othersItems(r.list.map(function (e) { return { label: e.label, why: e.x.why, tag: TV.stremio.tagOf(e.x).tag }; })); }
         TV.stremio.byAddon(st).forEach(function (g) {
             var list = g.list.map(function (e) { var o = make(e.x, e.i); o.label = e.label; o._key = g.name + "\n" + e.x.label; return o; });
             rest = rest.filter(function (r) { if (r.name !== g.name) return true; list = list.concat(cant(r)); return false; });
@@ -1296,7 +1298,8 @@
         });
         addonItems(items, st, others, function (x, i) {
             var on = cur ? (pref || !pl.length) && x.link === cur : pref ? TV.stremio.isPick(url, x) : !pl.length && i === 0;
-            return { label: x.label, tag: x.ready ? T("Ready") : "", check: on, focus: on, run: function () {
+            var tg = TV.stremio.tagOf(x);
+            return { label: x.label, tag: tg.tag || "", value: tg.value, check: on, focus: on, run: function () {
                 // chosen, not played: Play then plays it (and next time too)
                 TV.stremio.choose(url, x);
                 TV.toast(T("Version changed: {name}", { name: x.label }));

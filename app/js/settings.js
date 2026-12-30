@@ -390,9 +390,9 @@
         // (2.4.2, #153) Samsung: a channel whose MPEG sound is at 44.1 kHz played at 48 kHz through the helper (js/player.js mpaCheck)
         if (TV.TIZEN && TV.HELPED) rows.push(choiceRow(T("Convert 44.1 kHz MPEG Sound"), "mpa48", [["off", T("Off")], ["auto", T("Automatic")]],
             T("Some Samsung TVs stutter on channels whose MPEG sound is at 44.1 kHz. Automatic: APL TV converts that sound to 48 kHz on those channels. Off: the sound as it comes.")));
-        rows.push({ label: T("Picture Size"), value: { fit: T("Fit to Screen"), fill: T("Fill the Screen"), auto: T("Original Shape") }[TV.pref("pictureMode")] || T("Fit to Screen"), acc: "chevron", icon: "aspect",
+        rows.push({ label: T("Picture Size"), value: { fit: T("Fit to Screen"), zoom: TV.player.canZoom() ? T("Zoom to Fill") : "", fill: T("Fill the Screen"), auto: T("Original Shape") }[TV.pref("pictureMode")] || T("Fit to Screen"), acc: "chevron", icon: "aspect",
             desc: T("How movies, series and channels fill the screen. Also in the player, third button at the top right."),
-            run: function () { choose(T("Picture Size"), "pictureMode", [["fit", T("Fit to Screen")], ["fill", T("Fill the Screen")], ["auto", T("Original Shape")]]); } });
+            run: function () { choose(T("Picture Size"), "pictureMode", [["fit", T("Fit to Screen")]].concat(TV.player.canZoom() ? [["zoom", T("Zoom to Fill")]] : [], [["fill", T("Fill the Screen")], ["auto", T("Original Shape")]])); } });
         if (TV.sharper) rows.push(TV.sharper.row(redraw));                    // a computer or a browser: js/sharper.js
         // Android's player can shift the sound against the picture (Samsung's and LG's can't: their own sound settings do it)
         // (3.0) a computer: the Dolby sound the app decodes itself (desktop/sound/page.js); the browser's own can't be shifted
@@ -1240,7 +1240,7 @@
         rows.push({ label: T("Supporter"), icon: "star", acc: pl.plan === "free" ? "chevron" : undefined,
             value: pl.plan === "lifetime" ? T("Lifetime") : pl.plan === "supporter" ? T("Until {d}", { d: new Date(pl.until).toLocaleDateString(TV.locale) }) : T("Not Yet"),
             desc: pl.plan === "free" ? T("The Showtime curtain, your own channels, Family Mode, the passport, the video store and more. What is free stays free.")
-                : T("Thank you! Everything is on, on every screen of this account. OK: check again."),
+                : (TV.STORE ? T("Thank you! Everything is on, on every screen of this account. OK: check again.") : T("Thank you! Everything is on, on every screen of this account, and in APL Launcher with the same account. OK: check again.")),
             run: function () {
                 if (pl.plan === "free") { TV.becomeSupporter("", function () { redraw(); }); return; }
                 busyToast(T("Checking…"));
