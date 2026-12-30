@@ -803,6 +803,9 @@
         if (down || drag || glide || (wheel && wheel.anim)) return;
         var target = t && t.closest && t.closest(HOVER);
         if (!target || !target.isConnected) return;
+        /* (3.9.1, Reddit 30/12) the player in front: the page under its picture is out of the mouse's reach. The list of
+           channels is still there, and the arrows to the one under the mouse went to the player: the channel changed */
+        if (TV.osd && TV.osd.isOpen() && TV.topNav && TV.topNav() === TV.osd.screenNav && !target.closest(".osd")) return;
         var cur = focused();
         if (cur && same(cur, target)) return;
         // the pages moved by their views: kept where they are while the focus walks to what is under the pointer

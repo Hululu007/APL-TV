@@ -1372,6 +1372,27 @@
     }
 
     /* ---------- playing ---------- */
+    /* (3.9.1, #266) a playlist's movie started without its page (Continue Watching): your addons are asked for its other
+       versions once it plays, so the player has its Versions button too. Not with little memory. */
+    var lateVer = 0, lateLeave = null;
+    function versionsLater(it, url) {
+        lateStop();
+        if (TV.LOW_RAM || it._sUrl || /^stremio:/.test(String(url || "")) || !TV.stremio || !TV.stremio.account()) return;
+        function on() { var n = TV.osd.vodNow(); return !!n && n.item === it && !n.ep; }
+        function ask(id) {
+            var own = (it.versions || []).filter(isStremio)[0], u = own ? own.url : id ? TV.stremio.urlFor("movie", id) : "";
+            if (!u || it._sUrl || !on()) return;
+            it._sUrl = u;
+            function got() { if (!on()) lateStop(); }
+            lateLeave = function () { TV.stremio.leave(u, got); };
+            TV.stremio.versions(u, got).then(null, function (e) { TV.log("stremio versions, playing: " + e.message); });
+        }
+        lateVer = setTimeout(function () {
+            if (!on()) return;
+            TV.meta.lookup(it, (it._ref && it._ref.id) || it.tmdb).then(function (m) { ask(m && m.imdbId); }, function () { ask(""); });
+        }, 5000);
+    }
+    function lateStop() { var f = lateLeave; lateLeave = null; clearTimeout(lateVer); if (f) f(); }
     function play(it, start, more) {
         var title = (meta && meta.title) || it.title || it.name, url = playUrl(it);
         /* (2.0) a version that doesn't play: the other copies of your playlists tried by themselves, at once */
@@ -1395,6 +1416,7 @@
         // (2.4) js/universes.js: the next title of the universe after this one (next, onEpisode, nextWord)
         if (more) for (var k in more) o[k] = more[k];
         TV.osd.vod(o);
+        versionsLater(it, url);
     }
     function playEp(ep, start, via, more) {
         var it = item, title = (meta && meta.title) || it.title || it.name;

@@ -735,6 +735,18 @@
         return (m[2] === "plex" ? plexMarkers(src, v) : jfMarkers(src, decodeURIComponent(m[3]))).catch(function (e) { TV.log("markers: " + e.message); return null; });
     }
 
+    /* (3.9.1, #265) the picture's range as a server writes it (Jellyfin's "DOVIWithHDR10Plus", Emby's "HDR 10", Plex's "smpte2084"):
+       "HDR10+", "HDR10", "HLG", "" for SDR, null when it doesn't say */
+    function rangeOf(range, transfer) {
+        var r = String(range || ""), t = String(transfer || "");
+        if (/HDR ?10 ?(Plus|\+)/i.test(r)) return "HDR10+";
+        if (/HLG/i.test(r) || /arib-std-b67/i.test(t)) return "HLG";
+        if (/HDR ?10/i.test(r) || /smpte ?-?2084/i.test(t)) return "HDR10";
+        if (/SDR$/i.test(r) || /^(bt709|smpte170m|bt470bg)$/i.test(t)) return "";
+        return null;
+    }
+    function pictureOf(u) { var b = beside[String(u || "")]; return b && b.hdr !== undefined ? b.hdr : null; }
+
     /* ---------- (2.6) the text subtitles of what plays, whole, from your server (js/findline.js) ----------
        Jellyfin and Emby give any text track of the file as SRT; Plex only the ones in files of their own beside the
        video. -> { subs: [{ id, lang, name, forced, url }], pics: how many are pictures } or null */
@@ -750,6 +762,7 @@
             return getJSON(src.base + "/Users/" + src.userId + "/Items?" + qs({ Ids: id, Fields: "MediaStreams,MediaSources" }) + "&" + key, jfAuth(src, src.token), 8000).then(function (j) {
                 var x = (j && j.Items && j.Items[0]) || {}, ms = (x.MediaSources || [])[0] || {};
                 (ms.MediaStreams || x.MediaStreams || []).forEach(function (s) {
+                    if (s.Type === "Video" && out.hdr === undefined) out.hdr = rangeOf(s.VideoRangeType || s.VideoRange, s.ColorTransfer);
                     if (s.Type !== "Subtitle") return;
                     if (!s.IsTextSubtitleStream && !TEXT.test(s.Codec || "")) { out.pics++; return; }
                     out.subs.push({ id: s.Index, lang: s.Language || "", name: s.Title || s.DisplayTitle || "", forced: !!s.IsForced, side: !!s.IsExternal, sdh: !!s.IsHearingImpaired, title: s.Title || "", ext: "srt",
@@ -765,6 +778,7 @@
             // a film kept in several versions: the one that plays
             ((x && x.Media) || []).forEach(function (d) { (d.Part || []).forEach(function (p) { if (p.key && p.key === plays) pt = p; }); });
             ((pt && pt.Stream) || []).forEach(function (s) {
+                if (+s.streamType === 1 && out.hdr === undefined) out.hdr = rangeOf("", s.colorTrc);
                 if (+s.streamType !== 3) return;
                 if (!TEXT.test(s.codec || "")) { out.pics++; return; }
                 if (s.key) out.subs.push({ id: s.id, lang: s.languageCode || "", name: s.title || s.displayTitle || "", forced: !!s.forced, side: true, sdh: !!s.hearingImpaired, title: s.title || "", ext: String(s.codec).toLowerCase(),
@@ -774,20 +788,26 @@
         });
     }
     /* (3.8.14, #259) the ones in files of their own beside the video: the player reads the video only and never sees them. Asked
-       once for a title, when it starts; then in the Subtitles menu, and on by themselves by your settings (js/folders.js) */
+       for a title each time it starts (3.9.1: a file added or taken away on the server shows without closing APL TV); then in the
+       Subtitles menu, and on by themselves by your settings (js/folders.js). The ones known stay until the new answer, and when
+       the server gives none */
     var beside = {};
     function besideLoad(v) {
-        var u = String((v && v.url) || "");
+        var u = String((v && v.url) || ""), had = beside[u], p;
         if (!/^media:[^:]+:(?:jf|plex):/.test(u)) return null;
-        if (!beside[u]) beside[u] = textSubs(v).then(function (r) {
-            var l = ((r && r.subs) || []).filter(function (s) { return s.side; }).slice(0, 40).map(function (s) {
+        if (had && !had.done) return had;                  // being asked
+        p = beside[u] = textSubs(v).then(function (r) {
+            p.done = true;
+            if (!r && had) return p.list;
+            p.hdr = r && r.hdr;
+            p.list = ((r && r.subs) || []).filter(function (s) { return s.side; }).slice(0, 40).map(function (s) {
                 return { id: "srv:" + s.id, url: s.url, ext: s.ext, lang: TV.langs.norm(s.lang), forced: s.forced, name: s.name, note: [s.forced ? T("Forced") : s.sdh ? "SDH" : "", s.title].filter(Boolean).join(" · ") };
             });
-            if (l.length) TV.log("subtitles beside the video on the server: " + l.map(function (s) { return s.lang || "?"; }).join(", "));
-            beside[u].list = l;
-            return l;
-        }).catch(function (e) { TV.log("subtitles beside the video: " + (e && e.message)); delete beside[u]; return []; });
-        return beside[u];
+            if (p.list.length) TV.log("subtitles beside the video on the server: " + p.list.map(function (s) { return s.lang || "?"; }).join(", "));
+            return p.list;
+        }).catch(function (e) { TV.log("subtitles beside the video: " + (e && e.message)); p.done = true; if (!had) delete beside[u]; return p.list || []; });
+        if (had) { p.hdr = had.hdr; p.list = had.list; }
+        return p;
     }
     function besideOf(v) { var b = beside[String((v && v.url) || "")]; return (b && b.list) || []; }
 
@@ -910,7 +930,7 @@
             return x && x.Id ? src.base + "/Audio/" + encodeURIComponent(x.Id) + "/stream?" + qs({ "static": "true", api_key: src.token }) : "";
         });
     }
-    TV.media = { besideLoad: besideLoad, besideOf: besideOf, strmFailed: strmFailed, themeOf: themeOf, quickConnect: quickConnect, load: load, seriesInfo: seriesInfo, resolve: resolve, info: info, normServer: normServer, report: report, fresh: fresh, played: played, markers: markers, textSubs: textSubs, scrub: scrub,
+    TV.media = { pictureOf: pictureOf, rangeOf: rangeOf, besideLoad: besideLoad, besideOf: besideOf, strmFailed: strmFailed, themeOf: themeOf, quickConnect: quickConnect, load: load, seriesInfo: seriesInfo, resolve: resolve, info: info, normServer: normServer, report: report, fresh: fresh, played: played, markers: markers, textSubs: textSubs, scrub: scrub,
                  plex: { pin: plexPin, check: plexCheck, servers: plexServers },
                  // (2.5) what js/downloads.js needs of the above (phones and computers only; a TV never calls it)
                  x: { src0: src0, getJSON: getJSON, jfGet: jfGet, jfAuth: jfAuth, jfRelogin: jfRelogin, plexGet: plexGet, plexQ: plexQ, plexBase: plexBase, qs: qs, deviceId: deviceId } };

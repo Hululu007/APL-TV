@@ -64,16 +64,34 @@
     /* Whether the player itself says this picture is not HDR (Android's ExoPlayer and LG tell: stats.sdr). Samsung's
        AVPlay and a browser say nothing about HDR: there the name may speak, for HDR10+ and HDR (never Dolby Vision on
        a Samsung: its screens don't show it) */
-    function hdrMark(s, name) {
+    function hdrMark(s, name, src) {
         var h = hdrOf(s.hdr);
         if (h) return h;
         if (s.sdr === true) return "";
         if (TV.ANDROID || TV.WEBOS) return "";               // these players tell: nothing said is SDR
-        var n = String(name || "");
+        var n = String(name || ""), f = TV.TIZEN ? fileHdr(src) : null;
+        if (f !== null) return f === "HDR10" && /\bhdr10(\+|plus)/i.test(n) ? "HDR10+" : f;
         if (/\b(dolby[ ._-]?vision|dovi)\b|(^|[ ._\-\[(])dv([ ._\-\])]|$)/i.test(n)) return TV.TIZEN ? "" : "Dolby Vision";
         if (/\bhdr10(\+|plus)/i.test(n)) return "HDR10+";
         if (/\bhdr(10)?\b/i.test(n)) return "HDR10";
         return "";
+    }
+    /* (3.9.1, #265) Samsung's player never says that a picture is HDR, but the file does: its own .mkv header, read before it
+       plays (js/mkv.js), else what your Plex, Jellyfin or Emby knows of it (js/media.js pictureOf). Dolby Vision over HDR10 or
+       HLG plays as that one there. "": an SDR picture; null: nothing known, the name may speak */
+    function fileHdr(src) {
+        var c = null, i = null, v;
+        try { c = TV.player.current(); } catch (e) {}
+        if (!c) return null;
+        var o = c.opts || {};
+        if (TV.mkv && TV.mkv.info) i = TV.mkv.info((o._mk && o._mk.url) || o._orig || c.url) || TV.mkv.info(c.url);
+        v = i && (i.video || [])[0];
+        if (v && (v.tc === 16 || v.tc === 18)) return v.tc === 16 ? "HDR10" : "HLG";
+        if (v && v.dv && v.dv.compat) return v.dv.compat === 4 ? "HLG" : v.dv.compat === 2 ? "" : "HDR10";
+        if (v && (v.tc === 1 || v.tc === 6)) return "";
+        // a server that converts the video changes its picture too: its word is about the file as it is
+        if (/\.m3u8|transcode/i.test(String(c.url || ""))) return null;
+        return TV.media && TV.media.pictureOf ? TV.media.pictureOf(src) : null;
     }
     /* The marks, in the order they are read and dropped when the row is short of room (the last goes first):
        [{ t, p }] p = priority (1 stays longest) */
@@ -83,7 +101,7 @@
         var name = (c && c.name) || "", tk = playingTrack() || {};
         var res = resOf(s.w, s.h);
         if (res) out.push({ t: res, p: 1 });
-        var hdr = res ? hdrMark(s, name) : "";               // the picture is known first
+        var hdr = res ? hdrMark(s, name, c && c.src) : "";               // the picture is known first
         if (hdr) out.push({ t: hdr, p: 2 });
         var codecText = (tk.codec || "") + " " + (s.acodec || ""), fam = soundOf(tk.codec) || soundOf(s.acodec);
         var atmos = (fam === "Dolby Digital Plus" || fam === "Dolby TrueHD") && (/atmos|joc/i.test(codecText + " " + (tk.name || "")) || /\batmos\b/i.test(name));

@@ -991,6 +991,8 @@
     function watchQualities() {
         var pc = TV.player.current();
         if (pc !== qFor) { qFor = pc; streamQ = null; qAsked = false; }
+        // (3.9.1, #266) started before a slow addon answered: its versions bring the button once they are there
+        if (pc && qAsked && mode === "vod" && vb && !pop && !pip && vb.kinds.indexOf("quality") < 0 && addonStreams() && vodIcons().indexOf("quality") >= 0) iconsAgain();
         if (!pc || qAsked || TV.player.state() !== "PLAYING") return;
         qAsked = true;
         TV.player.qualities().then(function (q) {
@@ -1001,8 +1003,15 @@
             var had = mode === "live" ? (liveKinds || []).indexOf("quality") >= 0 : !vb ? hasQuality() : vb.kinds.indexOf("quality") >= 0;
             streamQ = q;
             if (q) TV.log("stream qualities: " + q.list.map(function (x) { return x.h ? x.h + "p" : mbps(x.bw); }).join(", ") + (q.native ? " (player)" : ""));
-            if (hasQuality() !== had) { if (mode === "live") drawLive(); else { vb = null; drawVod(); } }
+            if (hasQuality() !== had) { if (mode === "live") drawLive(); else iconsAgain(); }
         });
+    }
+    // the video's bar with the buttons of now, the focus on the same one
+    function iconsAgain() {
+        var was = vb && vb.kinds ? vb.kinds[iconIndex] : null, ks = vodIcons();
+        vb = null;
+        iconIndex = was && ks.indexOf(was) >= 0 ? ks.indexOf(was) : Math.min(iconIndex, ks.length - 1);
+        drawVod();
     }
     function qName(q) { return q.h ? q.h + "p" + (q.h >= 2000 ? " · 4K" : q.h >= 1080 ? " · Full HD" : q.h >= 720 ? " · HD" : "") : mbps(q.bw); }
     function qualityItems() {
@@ -2478,7 +2487,7 @@
         if (!open) return null;
         if (mode === "live") return ch ? { id: "c" + ch.id, chId: ch.id, name: (ch.raw || "") + " " + (ch.name || "") + " " + (ch.q || ""), lang: langName } : null;
         var it = vod && vod.item;
-        return vod ? { id: "v" + (it && it.id) + (vod.sub || "") + (vod.url || ""), name: String((it && (it.raw || it.name)) || "") + " " + String(vod.label || ""), lang: langName } : null;
+        return vod ? { id: "v" + (it && it.id) + (vod.sub || "") + (vod.url || ""), name: String((it && (it.raw || it.name)) || "") + " " + String(vod.label || ""), src: vod.url || "", lang: langName } : null;
     }
     function put(key, val, fn) { if (vb.last[key] !== val) { vb.last[key] = val; fn(val); } }
     /* What is playing, as Apple TV shows it next to the title: 4K, Dolby Vision or HDR, Dolby Atmos or 5.1 (2.0, the
@@ -3768,12 +3777,7 @@
         iconsChanged: function () {
             if (!open || pip) return;
             if (mode === "live") { if (root.classList.contains("is-shown")) drawLive(); }
-            else if (vod) {
-                var was = vb && vb.kinds ? vb.kinds[iconIndex] : null, ks = vodIcons();
-                vb = null;
-                iconIndex = was && ks.indexOf(was) >= 0 ? ks.indexOf(was) : Math.min(iconIndex, ks.length - 1);
-                drawVod();
-            }
+            else if (vod) iconsAgain();
         },
         mode: function () { return open ? mode : ""; },
         // (2.5) js/lobby.js: IMAX as the version's name says, then what really plays (4K, Dolby Vision, Dolby Atmos)

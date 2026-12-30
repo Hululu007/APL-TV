@@ -1357,8 +1357,10 @@
     function reset() { cache = {}; Object.keys(has).forEach(function (k) { if (!has[k][0]) delete has[k]; }); keepSoon(); }
     /* (2.1.1, #84) a title's streams asked again (Search Your Addons Again: a link gone since), and the ones already found
        for it, for the player (another one from the same moment) */
-    function uncache(url) { delete cache[url]; if (TV.nuvio && TV.nuvio.again) TV.nuvio.again(); }
-    function foundFor(url) { return cache[url] ? cache[url].r : null; }
+    function uncache(url) { delete cache[realUrl(url)]; if (TV.nuvio && TV.nuvio.again) TV.nuvio.again(); }
+    // (3.9.1, #266) under its IMDb address, where they are kept (a title of Trending has its TMDB one); while a slow addon is
+    // still searching, the ones the others gave
+    function foundFor(url) { var u = realUrl(url), f = flying[u]; return cache[u] ? cache[u].r : (f && f.last) || null; }
     /* ---------- (2.1.1) your Stremio account's library: the same Continue Watching in Stremio and APL TV ----------
        What you watch from your Stremio account's streams goes to its library, Stremio's own way (a title you never
        added is kept "temp": it shows in Continue Watching only): where you are, at most once a minute, and when the
